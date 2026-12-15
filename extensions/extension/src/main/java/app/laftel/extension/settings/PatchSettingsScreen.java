@@ -44,6 +44,7 @@ import java.util.Set;
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.player.PlaybackSpeeds;
+import app.laftel.extension.player.SeekButtons;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
@@ -394,6 +395,15 @@ final class PatchSettingsScreen {
                 buildSpeedSection(section(list, "재생 속도"), hasSpeeds, hasBoost);
             }
 
+            // Buttons on the video player. They apply right away, without a restart.
+            if (SeekButtons.isAvailable()) {
+                LinearLayout player = section(list, "플레이어 버튼");
+                player.addView(instantSwitchRow("초·프레임 이동 버튼",
+                        "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초, 1프레임 앞뒤로 이동하는 버튼을 둡니다. "
+                                + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
+                        SeekButtons.isOn(), SeekButtons::setOn));
+            }
+
             // Patch information.
             LinearLayout info = section(list, "패치 정보");
             info.addView(valueRow("패치 버전", BuildConfig.PATCHES_VERSION));
@@ -667,6 +677,60 @@ final class PatchSettingsScreen {
                     button.setChecked(PlaybackSpeeds.isSwitchOn());
                 }
                 refreshAll();
+            });
+            row.setOnClickListener(v -> toggleSwitch.toggle());
+            return row;
+        }
+
+        /** Saves a setting that applies right away and returns whether it was saved. */
+        private interface InstantSetting {
+            boolean save(boolean on);
+        }
+
+        /** A switch that applies immediately: no pending text and no restart prompt. */
+        private View instantSwitchRow(String title, String summary, boolean value, InstantSetting setting) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text(title, 16, palette.text, regular));
+            TextView summaryView = text(summary, 13, palette.textTertiary, regular);
+            summaryView.setPadding(0, dp(4), 0, 0);
+            summaryView.setLineSpacing(0, 1.2f);
+            summaryView.setEllipsize(null);
+            texts.addView(summaryView);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Switch toggleSwitch = new Switch(activity);
+            toggleSwitch.setChecked(value);
+            toggleSwitch.setContentDescription(title);
+            styleSwitch(toggleSwitch);
+            LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            switchParams.leftMargin = dp(12);
+            row.addView(toggleSwitch, switchParams);
+
+            boolean[] reverting = new boolean[1];
+            toggleSwitch.setOnCheckedChangeListener((button, checked) -> {
+                if (reverting[0]) return;
+                boolean saved = false;
+                try {
+                    saved = setting.save(checked);
+                    Utils.logInfo("Patch setting " + title + " = " + checked + (saved ? "" : " (not saved)"));
+                } catch (Throwable ex) {
+                    Utils.logException("Failed to save patch setting", ex);
+                }
+                if (!saved) {
+                    showSaveFailed();
+                    reverting[0] = true;
+                    button.setChecked(!checked);
+                    reverting[0] = false;
+                }
             });
             row.setOnClickListener(v -> toggleSwitch.toggle());
             return row;
