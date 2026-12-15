@@ -63,6 +63,13 @@ public final class PatchSettings {
                     "하단 탭, 홈·검색 화면, 내 보관함, 작품 상세에서 루프를 숨기고 루프 링크를 열지 않습니다. 신작톡 클립은 그대로 둡니다.",
                     true,
                     null
+            ),
+            new Toggle(
+                    LIBRARY_TAB,
+                    "보관함 탭",
+                    "루프 탭 자리에 보관함 탭을 두고 시청 기록을 보여 줍니다. 루프 숨기기가 켜져 있을 때만 적용됩니다.",
+                    true,
+                    HIDE_LOOP
             )
     ));
 
