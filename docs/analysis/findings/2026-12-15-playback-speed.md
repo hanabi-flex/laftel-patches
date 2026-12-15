@@ -119,3 +119,47 @@ Hermes는 리터럴 버퍼의 바이트를 중복 제거해서 서로 겹쳐 씁
     - 원본 모듈 정의(jadx `Uh/C0597s.java:89`)가 `Qe.p.a(PlaybackConfig.class, false, null)`로 introspection 없이 타입을 만듭니다.
     - 이 패치는 getter 본문만 바꾸므로 원본에도 있는 경고로 판단합니다. 원본 앱과 나란히 돌려 비교하지는 않았습니다.
   - 길게 누르는 도중 강제 종료하는 경우(§3의 센티널 잔여값)는 테스트하지 않았습니다.
+
+## 6. 플레이어 안 켜기·끄기 스위치 (항목 5, `Long press speed`)
+
+설계는 [2026-12-15-player-controls-feasibility.md](2026-12-15-player-controls-feasibility.md) §8.3.
+
+### 6.1 구현
+- **표식:** 제스처를 끄지 않았으면 `window` 편집이 대기 시간 500을 **497**(`SpeedBoost.MARKER_MS`)로 바꿉니다.
+  - 번들에서 450~549 정수 상수는 대부분 한 번씩만 나오는 연속 표(모듈 ID 등)라 다른 제스처와 겹치지 않습니다 (`bundle.hasm` grep, Codex 확인).
+  - 이 때문에 `SpeedBoost.isEnabled()`는 항상 true입니다. 기본 2배 사용자도 번들 편집이 적용됩니다. "2배" 문구 편집은 기본값이면 그대로 둡니다.
+- **네이티브 훅:** RNGH 핸들러 팩토리의 `setConfig(handler, ReadableMap)`에서 LongPress 분기가 `minDurationMs`를 핸들러의 long 필드에 넣습니다 (jadx `Od/a.java:167`, 필드 `Od/i.L`).
+  - 핑거프린트 `LongPressGestureSetConfigFingerprint`: `string("minDurationMs")` → `ReadableMap.getInt` → `move-result` → `int-to-long` → `iput-wide`. 이 문자열을 쓰는 메서드는 1개입니다 (dexsearch strxref).
+  - `iput-wide` 바로 뒤에 `SpeedBoost.onLongPressConfigured(handler, value)`를 넣습니다. 분기 라벨은 원래 명령에 남으므로 `hasKey` 분기 안에서만 실행됩니다 (패치된 APK jadx fallback으로 확인).
+  - 필드의 정의 클래스에 `LongPressAccess.patch_setMinDurationMs(J)V`를 `addPatchInterface`로 붙입니다.
+- **확장:** 값이 497인 핸들러를 약한 참조로 기억하고, 스위치 상태에 따라 대기 시간을 씁니다 (켬 500, 끔 86,400,000).
+  - RNGH는 설정이 바뀔 때마다 `A()`로 500에 초기화한 뒤 다시 설정하므로, 같은 경로에서 스위치 값이 다시 적용됩니다.
+  - 핸들러는 누를 때마다 필드를 읽으므로 다음 누름부터 적용됩니다.
+- **UI:** 가로 전체 화면 왼쪽 아래 줄(이동 버튼·위치 표시 뒤)에 "길게 2배 켬/끔"이 있습니다. 끔은 흐린 색입니다.
+  - 패치 설정 "플레이어 버튼"에 표시 여부 스위치가 있고, 재시작 없이 적용됩니다.
+  - 줄이 "에피소드" 앞 공간에 다 들어가지 않으면 이 스위치를 먼저 숨기고 이동 버튼은 남깁니다.
+  - 패치한 번들을 쓰지 못한 실행(표식 없음)이나 "끄기" 설정에서는 스위치를 숨깁니다.
+- **범위:** 앱이 배속을 시작하는 조건(작품의 속도 조절 허용, 재생 중)은 그대로입니다. 스위치는 그 제스처가 시작될 수 있는지만 바꿉니다.
+
+### 6.2 Codex 코드 리뷰 (gpt-6.2-sol, high, read-only)
+| # | 지적 | 조치 |
+|---|---|---|
+| P1 | 재설정과 스위치 탭이 겹치면 표시와 실제 대기 시간이 어긋날 수 있음 | 스위치 상태를 메모리에 두고, 저장 성공 후에만 바꿉니다. 상태 변경과 핸들러 쓰기, 재설정 시 쓰기를 같은 잠금 안에서 합니다 |
+| P2 | 스위치 때문에 줄이 넘치면 이동 버튼까지 숨음 | 넘치면 스위치만 숨깁니다 |
+| P2 | 원본 번들로 시작하면 저장한 "끔"이 적용되지 않음 | 그때는 스위치를 숨깁니다. 설정 설명에 "라프텔 기본 동작(2배)을 따릅니다"를 적었습니다 |
+| P3 | 기본 2배 사용자도 첫 시작 때 번들을 만드는 비용 | 감수합니다 (에뮬레이터 측정 74ms, `Built patched bundle … in 74 ms`) |
+
+### 6.3 기기 테스트 (Codex `gpt-6.1-terra`, `work/test/hold-1/`, 스크린샷 직접 확인)
+| 단계 | 결과 |
+|---|---|
+| 설정 | "길게 눌러 빨리 재생 켜기·끄기 버튼" ON (`01-settings.png`) |
+| 배치 | 스위치 `[518,976][692,1056]`, "에피소드" `[877,968][1086,1064]`와 겹치지 않음. 로그 `handler registered, hold 500 ms` |
+| 켬 | 누르는 동안 `speed=2.0`, "2배 ▶▶" 표시 (`03-on-hold.png`). 뗀 뒤 1.0 |
+| 끔으로 전환 | "길게 2배 끔"(흐림), 로그 `switch: off` (`04-off.png`) |
+| 끔 | 누르는 동안 `speed=1.0`, 표시 없음 (`05-off-hold.png`). 한 번 탭(컨트롤)과 두 번 탭(건너뛰기)은 그대로 동작 |
+| 다시 열기 | "끔" 유지, 로그 `hold 86400000 ms`, 누르는 동안 1.0 |
+| 다시 켬 | 로그 `switch: on`, 누르는 동안 2.0 |
+| 표시 설정 OFF/ON | 스위치만 사라지고 이동 버튼·위치 표시는 남음. 재시작 안내 없음 |
+| logcat | FATAL, VerifyError, AbstractMethodError, IncompatibleClassChangeError 0건 |
+
+미검증: 누르고 있는 중에 스위치를 바꾸는 경우(설계상 그 누름은 그대로 끝남), 좁은 화면에서 스위치만 숨는 동작, 패치한 번들을 쓰지 못한 실행.

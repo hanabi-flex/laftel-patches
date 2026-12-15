@@ -2,6 +2,11 @@ package app.laftel.extension.player;
 
 import android.content.SharedPreferences;
 
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Iterator;
+import java.util.List;
+
 import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
@@ -24,6 +29,12 @@ import app.laftel.extension.shared.Utils;
  * 3x) is written as is. A fractional rate does not fit a uint8, so the bundle sends
  * {@link #SENTINEL} and {@link #remapRate} turns it into the rate on the native side.
  *
+ * <p>In-player switch: when the gesture is not off, the window edit also writes {@link #MARKER_MS}
+ * as the duration. The gesture handler's setConfig reports every long press handler with the value
+ * it stored ({@link #onLongPressConfigured}); the one with the marker is this gesture, and its hold
+ * time is set to {@link #APP_DURATION_MS} (switch on) or {@link #OFF_DURATION_MS} (switch off).
+ * The switch writes the field of the registered handlers directly, so it applies from the next press.
+ *
  * <p>The app only starts the boost when the episode allows speed control; this patch keeps that
  * check and only changes the rate the app itself asks for.
  */
@@ -32,7 +43,12 @@ public final class SpeedBoost {
     /** Runtime bundle group and settings key of the Long press speed patch. */
     public static final String GROUP = "speed_boost";
 
+    /** Name the patch registers on the patch settings screen. */
+    public static final String PATCH_NAME = "Long press speed";
+
     private static final String PREF_VALUE = "speed_boost.value";
+    private static final String PREF_HOLD_ON = "speed_boost.hold_on";
+    private static final String PREF_PLAYER_BUTTON = "speed_boost.player_button";
 
     /** Setting value: the gesture is off. Otherwise the rate in quarter steps. */
     public static final int OFF = 0;
@@ -44,6 +60,31 @@ public final class SpeedBoost {
 
     /** A long press of a day: never reached, so the gesture never activates. */
     private static final int OFF_DURATION_MS = 86_400_000;
+
+    /** The app's own hold time for the gesture. */
+    static final int APP_DURATION_MS = 500;
+
+    /**
+     * Hold time the bundle gives this gesture so the native side can tell its handler apart. No
+     * other gesture in the 3.124.0 bundle uses it; if the native side missed it, a hold of 497 ms
+     * instead of 500 ms is harmless.
+     */
+    static final int MARKER_MS = 497;
+
+    /** Whether the running bundle carries the marker (set with {@link #activeValue}). */
+    private static volatile boolean markerActive;
+
+    /** Long press handlers of this gesture. Dropped handlers go with the GC. Guards {@link #holdOn}. */
+    private static final List<WeakReference<LongPressAccess>> handlers = new ArrayList<>();
+
+    /**
+     * The in-player switch as last saved, or null before it is read. Changed only after a successful
+     * commit and only under the {@link #handlers} lock, together with the handlers' hold time, so a
+     * concurrent setConfig cannot write a stale or unsaved value.
+     */
+    private static Boolean holdOn;
+
+    private static volatile Boolean available;
 
     /** Boost of the running JS bundle; set when a patched bundle with the edit is prepared. */
     private static volatile int activeValue = ORIGINAL;
@@ -78,9 +119,12 @@ public final class SpeedBoost {
                 || (value >= PlaybackSpeeds.MIN_QUARTERS && value <= PlaybackSpeeds.MAX_QUARTERS);
     }
 
-    /** True if the edit is needed: the gesture is off or its rate is not the app's own. */
+    /**
+     * True if the edit is needed. Always: when the gesture is on, the marker for the in-player
+     * switch is written; when it is off, the off duration.
+     */
     public static boolean isEnabled() {
-        return get() != ORIGINAL;
+        return true;
     }
 
     public static int getActiveValue() {
@@ -96,7 +140,10 @@ public final class SpeedBoost {
     public static void markActive(String variant) {
         try {
             int value = Integer.parseInt(variant);
-            if (isValid(value)) activeValue = value;
+            if (isValid(value)) {
+                activeValue = value;
+                markerActive = value != OFF;
+            }
         } catch (NumberFormatException ex) {
             Utils.logException("Bad boost variant " + variant, ex);
         }
@@ -127,6 +174,7 @@ public final class SpeedBoost {
             if (value == OFF) {
                 putInt(out, durationAt, OFF_DURATION_MS);
             } else {
+                putInt(out, durationAt, MARKER_MS);
                 out[rateAt] = (byte) (value % 4 == 0 ? value / 4 : SENTINEL);
             }
             return edit.withReplacement(out);
@@ -155,6 +203,124 @@ public final class SpeedBoost {
     private static void putChar(byte[] out, int at, char c) {
         out[at] = (byte) c;
         out[at + 1] = (byte) (c >> 8);
+    }
+
+    // ---- in-player switch ----
+
+    /** Whether the Long press speed patch was applied to this app. */
+    public static boolean isAvailable() {
+        Boolean value = available;
+        if (value == null) {
+            value = PatchSettings.getAppliedPatchList().contains(PATCH_NAME);
+            available = value;
+        }
+        return value;
+    }
+
+    /** The in-player switch: whether a long press speeds up. On by default. */
+    public static boolean isHoldOn() {
+        synchronized (handlers) {
+            return holdOnLocked();
+        }
+    }
+
+    private static boolean holdOnLocked() {
+        if (holdOn == null) {
+            SharedPreferences prefs = PatchSettings.prefs();
+            holdOn = prefs == null || prefs.getBoolean(PREF_HOLD_ON, true);
+        }
+        return holdOn;
+    }
+
+    /** Saves the in-player switch and applies it to the gesture right away. */
+    public static boolean setHoldOn(boolean on) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        synchronized (handlers) {
+            boolean previous = holdOnLocked();
+            if (!prefs.edit().putBoolean(PREF_HOLD_ON, on).commit()) {
+                prefs.edit().putBoolean(PREF_HOLD_ON, previous).apply();
+                return false;
+            }
+            holdOn = on;
+            applyToHandlersLocked();
+        }
+        Utils.logInfo("Long press speed switch: " + (on ? "on" : "off"));
+        return true;
+    }
+
+    /** Patch settings: whether the full screen player shows the switch. On by default. */
+    public static boolean isPlayerButtonOn() {
+        SharedPreferences prefs = PatchSettings.prefs();
+        return prefs == null || prefs.getBoolean(PREF_PLAYER_BUTTON, true);
+    }
+
+    public static boolean setPlayerButtonOn(boolean on) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        if (!prefs.edit().putBoolean(PREF_PLAYER_BUTTON, on).commit()) {
+            prefs.edit().putBoolean(PREF_PLAYER_BUTTON, !on).apply();
+            return false;
+        }
+        PlayerOverlay.refreshAll();
+        return true;
+    }
+
+    /** Whether the player shows the switch: enabled, and the running bundle has the marker. */
+    static boolean isPlayerButtonShown() {
+        return isAvailable() && isPlayerButtonOn() && markerActive && activeValue != OFF;
+    }
+
+    /** Label of the boost on the switch: "2배", "1.5배". */
+    static String activeLabel() {
+        return describe(activeValue);
+    }
+
+    private static long holdDurationLocked() {
+        return holdOnLocked() ? APP_DURATION_MS : OFF_DURATION_MS;
+    }
+
+    private static void applyToHandlersLocked() {
+        long duration = holdDurationLocked();
+        Iterator<WeakReference<LongPressAccess>> it = handlers.iterator();
+        while (it.hasNext()) {
+            LongPressAccess handler = it.next().get();
+            if (handler == null) {
+                it.remove();
+            } else {
+                handler.patch_setMinDurationMs(duration);
+            }
+        }
+    }
+
+    /**
+     * Injection point: React Native Gesture Handler stored {@code durationMs} as the hold time of
+     * a long press {@code handler}. The marker identifies this gesture.
+     */
+    public static void onLongPressConfigured(Object handler, long durationMs) {
+        try {
+            if (durationMs != MARKER_MS || !(handler instanceof LongPressAccess)) return;
+            LongPressAccess access = (LongPressAccess) handler;
+            boolean known = false;
+            long duration;
+            synchronized (handlers) {
+                Iterator<WeakReference<LongPressAccess>> it = handlers.iterator();
+                while (it.hasNext()) {
+                    LongPressAccess current = it.next().get();
+                    if (current == null) {
+                        it.remove();
+                    } else if (current == access) {
+                        known = true;
+                    }
+                }
+                if (!known) handlers.add(new WeakReference<>(access));
+                duration = holdDurationLocked();
+                access.patch_setMinDurationMs(duration);
+            }
+            if (!known) Utils.logDebug("Long press speed handler registered, hold " + duration + " ms");
+        } catch (Throwable ex) {
+            Utils.logException("onLongPressConfigured failure", ex);
+        }
     }
 
     // ---- native ----

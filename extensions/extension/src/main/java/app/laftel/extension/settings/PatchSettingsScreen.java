@@ -396,13 +396,23 @@ final class PatchSettingsScreen {
             }
 
             // Buttons on the video player. They apply right away, without a restart.
-            if (SeekButtons.isAvailable()) {
+            if (SeekButtons.isAvailable() || SpeedBoost.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
-                player.addView(instantSwitchRow("초·프레임 이동 버튼",
-                        "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초(s), 1프레임(f) 앞뒤로 이동하는 버튼을 둡니다. "
-                                + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
-                        SeekButtons.isOn(), SeekButtons::setOn));
-                player.addView(readoutRow());
+                if (SeekButtons.isAvailable()) {
+                    player.addView(instantSwitchRow("초·프레임 이동 버튼",
+                            "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초(s), 1프레임(f) 앞뒤로 이동하는 버튼을 둡니다. "
+                                    + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
+                            SeekButtons.isOn(), SeekButtons::setOn));
+                    player.addView(readoutRow());
+                }
+                if (SpeedBoost.isAvailable()) {
+                    player.addView(instantSwitchRow("길게 눌러 빨리 재생 켜기·끄기 버튼",
+                            "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 '길게 2배 켬/끔' 버튼을 둡니다. "
+                                    + "누르면 바로 다음 길게 누르기부터 적용됩니다. "
+                                    + "위의 '길게 눌러 빨리 재생'이 끄기이면 나타나지 않습니다. "
+                                    + "패치한 번들을 쓰지 못한 실행에서는 버튼이 나타나지 않고, 길게 누르기는 라프텔 기본 동작(2배)을 따릅니다.",
+                            SpeedBoost.isPlayerButtonOn(), SpeedBoost::setPlayerButtonOn));
+                }
             }
 
             // Patch information.

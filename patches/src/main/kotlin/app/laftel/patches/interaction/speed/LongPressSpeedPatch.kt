@@ -6,14 +6,25 @@ import app.laftel.patches.shared.Constants.COMPATIBILITY_LAFTEL
 import app.laftel.patches.shared.misc.bundle.registerRuntimeBundleEdits
 import app.laftel.patches.shared.misc.bundle.runtimeBundlePatch
 import app.laftel.patches.shared.misc.extension.sharedExtensionPatch
+import app.laftel.patches.shared.misc.player.playerOverlayPatch
+import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
 import app.morphe.patcher.extensions.InstructionExtensions.addInstructions
 import app.morphe.patcher.extensions.InstructionExtensions.getInstruction
 import app.morphe.patcher.patch.PatchException
+import app.morphe.patcher.patch.mutableClassDefBy
 import app.morphe.patcher.patch.packageMetadata
 import app.morphe.patcher.patch.patch
+import app.morphe.patcher.util.addPatchInterface
+import app.morphe.patcher.util.getReference
+import com.android.tools.smali.dexlib2.Opcode
+import com.android.tools.smali.dexlib2.formatter.DexFormatter
+import com.android.tools.smali.dexlib2.iface.instruction.Instruction
 import com.android.tools.smali.dexlib2.iface.instruction.OneRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.instruction.TwoRegisterInstruction
+import com.android.tools.smali.dexlib2.iface.reference.FieldReference
 
 private const val EXTENSION_CLASS = "Lapp/laftel/extension/player/SpeedBoost;"
+private const val LONG_PRESS_ACCESS = "Lapp/laftel/extension/player/LongPressAccess;"
 
 /**
  * Hold-to-speed-up gesture of the episode player (`useSpeedBoostGesture`, module `useVideoGestures`):
@@ -47,13 +58,14 @@ private const val SPEED_BOOST_SETTING = "speed_boost"
 val longPressSpeedPatch = patch(
     name = "Long press speed",
     description = "Lets you change the speed of the video player's press-and-hold speed-up, " +
-        "or turn it off, in Patch settings. Episodes that do not allow speed control are not affected. " +
+        "or turn it off, in Patch settings, and adds a button to turn it on and off in the full screen player. " +
+        "Episodes that do not allow speed control are not affected. " +
         "Also disables CodePush over-the-air updates so the edited bundle stays in use.",
     // Off by default: app-wide side effect (no OTA updates).
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
-    dependsOn(sharedExtensionPatch, runtimeBundlePatch, patchSettingsPatch)
+    dependsOn(sharedExtensionPatch, runtimeBundlePatch, patchSettingsPatch, playerOverlayPatch)
 
     execute {
         val version = packageMetadata.versionName
@@ -74,6 +86,40 @@ val longPressSpeedPatch = patch(
                     invoke-static/range { v$register .. v${register + 1} }, $EXTENSION_CLASS->remapRate(D)D
                     move-result-wide v$register
                 """,
+            )
+        }
+
+        // In-player switch. The bundle edit gives this gesture a marker duration (SpeedBoost.MARKER_MS);
+        // the gesture handler's setConfig reports the handler and the value it stored, and the
+        // extension replaces the marker with the switch's duration through LongPressAccess.
+        LongPressGestureSetConfigFingerprint.let {
+            val method = it.method
+            val storeIndex = it.instructionMatches.last().index
+            val store = method.getInstruction<Instruction>(storeIndex)
+            if (store.opcode != Opcode.IPUT_WIDE) throw PatchException("Long press setConfig: no iput-wide")
+            val field = store.getReference<FieldReference>()
+                ?: throw PatchException("Long press setConfig: no field reference")
+            if (field.type != "J") throw PatchException("Long press setConfig: unexpected field $field")
+            val value = (store as TwoRegisterInstruction).registerA
+            val handler = store.registerB
+            // The int-to-long just before writes the value register.
+            val widen = method.getInstruction<TwoRegisterInstruction>(storeIndex - 1)
+            if (widen.registerA != value || value + 1 > 15 || handler > 15) {
+                throw PatchException("Long press setConfig: unexpected registers v$value, v$handler")
+            }
+
+            mutableClassDefBy(field.definingClass).addPatchInterface(
+                LONG_PRESS_ACCESS,
+                "patch_setMinDurationMs",
+                """
+                    iput-wide p1, p0, ${DexFormatter.INSTANCE.getFieldDescriptor(field)}
+                    return-void
+                """,
+            )
+            method.addInstruction(
+                storeIndex + 1,
+                "invoke-static { v$handler, v$value, v${value + 1} }, " +
+                    "$EXTENSION_CLASS->onLongPressConfigured(Ljava/lang/Object;J)V",
             )
         }
 

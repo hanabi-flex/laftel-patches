@@ -98,7 +98,7 @@ public final class PlayerOverlay {
 
     private static void install(View player) {
         try {
-            if (!SeekButtons.isAvailable()) return;
+            if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable()) return;
             View root = player.getRootView();
             View content = root.findViewById(android.R.id.content);
             if (!(content instanceof ViewGroup)) {
@@ -161,8 +161,16 @@ public final class PlayerOverlay {
         private boolean loggedShown;
         /** The seek buttons settings the row was built with ({@link SeekButtons#layoutKey}). */
         private int builtLayout;
+        /** The long press speed switch in the row, or null. Hidden first when the row does not fit. */
+        private View holdSwitch;
         private boolean loggedNoAnchor;
         private boolean loggedNoRoom;
+
+        /** What the bottom-left row is built from; the row is rebuilt when this changes. */
+        private static int layoutKey() {
+            int seek = SeekButtons.isAvailable() ? SeekButtons.layoutKey() : 0;
+            return seek * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
+        }
 
         /** The host whose layer is a child of the window's content view, or null. */
         static Host find(View root) {
@@ -218,9 +226,14 @@ public final class PlayerOverlay {
 
         private void buildButtons() {
             bottomLeft.removeAllViews();
-            builtLayout = SeekButtons.layoutKey();
-            if (builtLayout != 0) {
+            builtLayout = layoutKey();
+            if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer);
+            }
+            holdSwitch = null;
+            if (SpeedBoost.isPlayerButtonShown()) {
+                holdSwitch = HoldSwitch.create(bottomLeft.getContext());
+                bottomLeft.addView(holdSwitch);
             }
         }
 
@@ -265,7 +278,7 @@ public final class PlayerOverlay {
                     return;
                 }
                 // The setting may have changed while no player was on screen.
-                if (SeekButtons.layoutKey() != builtLayout) buildButtons();
+                if (layoutKey() != builtLayout) buildButtons();
                 View player = null;
                 View found = null;
                 if (bottomLeft.getChildCount() > 0 && !isInPictureInPicture()) {
@@ -407,12 +420,26 @@ public final class PlayerOverlay {
                 int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
                 bottomLeft.measure(spec, spec);
             }
+            float x = playerAt[0] - layerAt[0] + dp(2);
+            float limit = anchorAt[0] - layerAt[0] - dp(8);
+            // When everything does not fit, drop the switch first so the seek buttons stay.
+            if (holdSwitch != null) {
+                int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+                holdSwitch.measure(spec, spec);
+                int switchWidth = holdSwitch.getMeasuredWidth();
+                int others = bottomLeft.getMeasuredWidth()
+                        - (holdSwitch.getVisibility() == View.GONE ? 0 : switchWidth);
+                boolean fits = x + others + switchWidth <= limit || others == 0;
+                int wanted = fits ? View.VISIBLE : View.GONE;
+                if (holdSwitch.getVisibility() != wanted) {
+                    holdSwitch.setVisibility(wanted);
+                    bottomLeft.measure(spec, spec);
+                }
+            }
             int width = bottomLeft.getMeasuredWidth();
             int height = bottomLeft.getMeasuredHeight();
-            float x = playerAt[0] - layerAt[0] + dp(2);
             float y = anchorAt[1] - layerAt[1] + found.getHeight() / 2f - height / 2f;
-            float anchorLeft = anchorAt[0] - layerAt[0];
-            if (x + width > anchorLeft - dp(8)) return false;
+            if (x + width > limit) return false;
             bottomLeft.setTranslationX(x);
             bottomLeft.setTranslationY(y);
             return true;
