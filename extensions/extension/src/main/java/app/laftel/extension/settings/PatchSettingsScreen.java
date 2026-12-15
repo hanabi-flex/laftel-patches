@@ -32,6 +32,7 @@ import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.ArrayList;
@@ -42,6 +43,8 @@ import java.util.Set;
 
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.player.PlaybackSpeeds;
+import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
 
@@ -134,6 +137,8 @@ final class PatchSettingsScreen {
         /** Re-run after any change, so rows that depend on other settings stay current. */
         final List<Runnable> refreshers = new ArrayList<>();
         List<String> initialTabOrder;
+        List<Integer> initialSpeeds;
+        Integer initialBoost;
         LinearLayout tabOrderRows;
         View content;
         boolean closing;
@@ -234,7 +239,23 @@ final class PatchSettingsScreen {
             for (Map.Entry<String, Boolean> entry : initialValues.entrySet()) {
                 if (PatchSettings.isEnabled(entry.getKey()) != entry.getValue()) return true;
             }
-            return initialTabOrder != null && !initialTabOrder.equals(TabOrder.get());
+            if (initialTabOrder != null && !initialTabOrder.equals(TabOrder.get())) return true;
+            if (initialSpeeds != null && !initialSpeeds.equals(PlaybackSpeeds.getEffectiveList())) return true;
+            if (initialBoost != null && initialBoost != SpeedBoost.get()) return true;
+            return hasPendingSpeedSettings();
+        }
+
+        /**
+         * Speed settings saved but not running yet (restart postponed earlier). Not while the patched
+         * bundle failed, which would ask on every close.
+         */
+        private boolean hasPendingSpeedSettings() {
+            if (RuntimeBundle.isGuardTripped() || RuntimeBundle.getLastError() != null) return false;
+            if (initialSpeeds != null
+                    && !PlaybackSpeeds.getEffectiveList().equals(PlaybackSpeeds.getActiveList())) {
+                return true;
+            }
+            return initialBoost != null && SpeedBoost.get() != SpeedBoost.getActiveValue();
         }
 
         private void refreshAll() {
@@ -364,6 +385,13 @@ final class PatchSettingsScreen {
             // Bottom tab order.
             if (groups.contains(TabOrder.GROUP)) {
                 buildTabOrderSection(section(list, "하단 탭 순서"), groups);
+            }
+
+            // Playback speed.
+            boolean hasSpeeds = groups.contains(PlaybackSpeeds.GROUP);
+            boolean hasBoost = groups.contains(SpeedBoost.GROUP);
+            if (hasSpeeds || hasBoost) {
+                buildSpeedSection(section(list, "재생 속도"), hasSpeeds, hasBoost);
             }
 
             // Patch information.
@@ -569,6 +597,266 @@ final class PatchSettingsScreen {
                 default:
                     return key;
             }
+        }
+
+        // ---- playback speed ----
+
+        private void buildSpeedSection(LinearLayout body, boolean hasSpeeds, boolean hasBoost) {
+            if (hasSpeeds) {
+                initialSpeeds = PlaybackSpeeds.getEffectiveList();
+                body.addView(speedListSwitchRow());
+                body.addView(linkRow("목록 편집", this::showSpeedListDialog));
+                body.addView(linkRow("라프텔 기본 목록으로 되돌리기", () -> saveSpeedList(PlaybackSpeeds.ORIGINAL)));
+            }
+            if (hasBoost) {
+                initialBoost = SpeedBoost.get();
+                body.addView(boostRow());
+            }
+            body.addView(note("재생 속도를 바꿀 수 없는 작품에서는 라프텔의 원래 동작을 따릅니다. "
+                    + "라프텔 앱 구조상 목록에는 7개까지, 3배속을 넣으면 6개 정도까지 넣을 수 있습니다."));
+        }
+
+        private View speedListSwitchRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("재생 속도 목록 바꾸기", 16, palette.text, regular));
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            texts.addView(summary);
+            TextView pending = text("앱을 다시 시작하면 적용됩니다.", 13, PURPLE, regular);
+            pending.setPadding(0, dp(4), 0, 0);
+            texts.addView(pending);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Switch toggleSwitch = new Switch(activity);
+            toggleSwitch.setChecked(PlaybackSpeeds.isSwitchOn());
+            toggleSwitch.setContentDescription("재생 속도 목록 바꾸기");
+            styleSwitch(toggleSwitch);
+            LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            switchParams.leftMargin = dp(12);
+            row.addView(toggleSwitch, switchParams);
+
+            List<Integer> active = PlaybackSpeeds.getActiveList();
+            Runnable refresh = () -> {
+                summary.setText(speedListText(PlaybackSpeeds.getList())
+                        + (PlaybackSpeeds.isSwitchOn() ? "" : "\n꺼져 있어 라프텔 기본 목록을 씁니다."));
+                pending.setVisibility(PlaybackSpeeds.getEffectiveList().equals(active) ? View.GONE : View.VISIBLE);
+            };
+            refresh.run();
+            refreshers.add(refresh);
+
+            toggleSwitch.setOnCheckedChangeListener((button, checked) -> {
+                boolean saved = false;
+                try {
+                    saved = PlaybackSpeeds.setSwitchOn(checked);
+                    Utils.logInfo("Playback speeds switch = " + checked + (saved ? "" : " (not saved)"));
+                } catch (Throwable ex) {
+                    Utils.logException("Failed to save playback speeds switch", ex);
+                }
+                if (!saved) {
+                    showSaveFailed();
+                    button.setChecked(PlaybackSpeeds.isSwitchOn());
+                }
+                refreshAll();
+            });
+            row.setOnClickListener(v -> toggleSwitch.toggle());
+            return row;
+        }
+
+        private String speedListText(List<Integer> quarters) {
+            StringBuilder sb = new StringBuilder();
+            for (int q : quarters) {
+                if (sb.length() > 0) sb.append(" · ");
+                sb.append(PlaybackSpeeds.label(q));
+            }
+            return sb.append("배속").toString();
+        }
+
+        private void showSpeedListDialog() {
+            int count = PlaybackSpeeds.MAX_QUARTERS - PlaybackSpeeds.MIN_QUARTERS + 1;
+            String[] labels = new String[count];
+            boolean[] checked = new boolean[count];
+            List<Integer> current = PlaybackSpeeds.getList();
+            for (int i = 0; i < count; i++) {
+                int q = PlaybackSpeeds.MIN_QUARTERS + i;
+                labels[i] = PlaybackSpeeds.label(q) + "배속" + (q == PlaybackSpeeds.NORMAL_QUARTERS ? " (보통)" : "");
+                checked[i] = current.contains(q);
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("재생 속도 목록")
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> {
+                        int q = PlaybackSpeeds.MIN_QUARTERS + which;
+                        String problem = null;
+                        if (q == PlaybackSpeeds.NORMAL_QUARTERS && !isChecked) {
+                            problem = "1배속은 뺄 수 없습니다.";
+                        } else {
+                            checked[which] = isChecked;
+                            List<Integer> list = selectedSpeeds(checked);
+                            if (list.size() >= 2 && !PlaybackSpeeds.fits(list)) {
+                                problem = isChecked ? "더 넣을 수 없습니다. 다른 속도를 빼 주세요."
+                                        : "이 조합은 넣을 수 없습니다.";
+                            }
+                        }
+                        if (problem != null) {
+                            checked[which] = !isChecked;
+                            ((AlertDialog) d).getListView().setItemChecked(which, !isChecked);
+                            Toast.makeText(activity, problem, Toast.LENGTH_SHORT).show();
+                        }
+                    })
+                    // Replaced in the show listener so an invalid list keeps the dialog open.
+                    .setPositiveButton("저장", null)
+                    .setNegativeButton("취소", null)
+                    .create();
+            dialog.setOnShowListener(d -> {
+                styleButtons(dialog);
+                dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                    List<Integer> list = selectedSpeeds(checked);
+                    if (list.size() < 2) {
+                        Toast.makeText(activity, "1배속 말고 하나 이상 골라 주세요.", Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    if (saveSpeedList(list)) dialog.dismiss();
+                });
+            });
+            dialog.show();
+        }
+
+        private List<Integer> selectedSpeeds(boolean[] checked) {
+            List<Integer> list = new ArrayList<>();
+            for (int i = 0; i < checked.length; i++) {
+                if (checked[i]) list.add(PlaybackSpeeds.MIN_QUARTERS + i);
+            }
+            List<Integer> normalized = PlaybackSpeeds.normalize(list);
+            return normalized != null ? normalized : list;
+        }
+
+        /** @return whether the list was saved. */
+        private boolean saveSpeedList(List<Integer> list) {
+            boolean saved = false;
+            try {
+                saved = PlaybackSpeeds.setList(list);
+                Utils.logInfo("Playback speeds = " + PlaybackSpeeds.format(list) + (saved ? "" : " (not saved)"));
+            } catch (Throwable ex) {
+                Utils.logException("Failed to save playback speeds", ex);
+            }
+            if (!saved) showSaveFailed();
+            refreshAll();
+            return saved;
+        }
+
+        private void showSaveFailed() {
+            Toast.makeText(activity, "설정을 저장하지 못했습니다.", Toast.LENGTH_SHORT).show();
+        }
+
+        private View boostRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("길게 눌러 빨리 재생", 16, palette.text, regular));
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            texts.addView(summary);
+            TextView pending = text("앱을 다시 시작하면 적용됩니다.", 13, PURPLE, regular);
+            pending.setPadding(0, dp(4), 0, 0);
+            texts.addView(pending);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            row.addView(value);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            int active = SpeedBoost.getActiveValue();
+            Runnable refresh = () -> {
+                int current = SpeedBoost.get();
+                value.setText(SpeedBoost.describe(current));
+                summary.setText(boostSummary(current));
+                pending.setVisibility(current == active ? View.GONE : View.VISIBLE);
+            };
+            refresh.run();
+            refreshers.add(refresh);
+            row.setOnClickListener(v -> showBoostDialog());
+            return row;
+        }
+
+        private String boostSummary(int value) {
+            if (value == SpeedBoost.OFF) {
+                return "화면을 길게 눌러도 빨리 재생하지 않습니다.";
+            }
+            String text = "화면을 길게 누르는 동안 " + PlaybackSpeeds.label(value) + "배속으로 재생합니다.";
+            if (value != SpeedBoost.ORIGINAL) {
+                text += " 누르는 동안 화면에는 '2배' 대신 '배속'으로 표시되며, 루프 화면의 표시도 같이 바뀝니다.";
+            }
+            return text;
+        }
+
+        private void showBoostDialog() {
+            int count = PlaybackSpeeds.MAX_QUARTERS - PlaybackSpeeds.MIN_QUARTERS + 2;
+            String[] labels = new String[count];
+            int[] values = new int[count];
+            labels[0] = "끄기";
+            values[0] = SpeedBoost.OFF;
+            int current = SpeedBoost.get();
+            int checkedItem = 0;
+            for (int i = 1; i < count; i++) {
+                int q = PlaybackSpeeds.MIN_QUARTERS + i - 1;
+                values[i] = q;
+                labels[i] = SpeedBoost.describe(q) + (q == SpeedBoost.ORIGINAL ? " (기본)" : "");
+                if (q == current) checkedItem = i;
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("길게 눌러 빨리 재생")
+                    .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = SpeedBoost.set(values[which]);
+                            Utils.logInfo("Speed boost = " + values[which] + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save speed boost", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
+        }
+
+        private AlertDialog.Builder dialogBuilder() {
+            return new AlertDialog.Builder(activity, dark
+                    ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert);
+        }
+
+        private void showStyled(AlertDialog dialog) {
+            dialog.setOnShowListener(d -> styleButtons(dialog));
+            dialog.show();
+        }
+
+        private void styleButtons(AlertDialog dialog) {
+            View positive = dialog.getButton(AlertDialog.BUTTON_POSITIVE);
+            if (positive instanceof TextView) ((TextView) positive).setTextColor(PURPLE);
+            View negative = dialog.getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (negative instanceof TextView) ((TextView) negative).setTextColor(palette.textTertiary);
         }
 
         private void styleSwitch(Switch toggleSwitch) {

@@ -10,6 +10,8 @@ import java.util.Collections;
 import java.util.List;
 
 import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.player.PlaybackSpeeds;
+import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.shared.ActivityTracker;
 import app.laftel.extension.shared.Utils;
 
@@ -138,10 +140,13 @@ public final class PatchSettings {
 
     /**
      * Whether the edits of runtime bundle group {@code key} are applied: the toggle is on and so is
-     * the toggle it requires. The tab order group is on while the saved order is not the original.
+     * the toggle it requires. Groups with their own settings (tab order, playback speeds, long press
+     * speed) are on while their saved setting differs from the app's own.
      */
     public static boolean isEnabled(String key) {
         if (TabOrder.GROUP.equals(key)) return TabOrder.isCustom();
+        if (PlaybackSpeeds.GROUP.equals(key)) return PlaybackSpeeds.isEnabled();
+        if (SpeedBoost.GROUP.equals(key)) return SpeedBoost.isEnabled();
         if (!isSwitchOn(key)) return false;
         Toggle toggle = findToggle(key);
         return toggle == null || toggle.requires == null || isEnabled(toggle.requires);
@@ -156,23 +161,31 @@ public final class PatchSettings {
     }
 
     /**
-     * Settings of an enabled group besides its on/off state that change its bytes (the tab order).
+     * Settings of an enabled group besides its on/off state that change its bytes (tab order,
+     * speed list, long press speed).
      * RuntimeBundle reads it once per start and passes it to {@link #customize} and
      * {@link #markActive}; it is also part of the patched bundle's cache key.
      */
     public static String variant(String group) {
-        return TabOrder.GROUP.equals(group) ? TabOrder.variantKey() : "";
+        if (TabOrder.GROUP.equals(group)) return TabOrder.variantKey();
+        if (PlaybackSpeeds.GROUP.equals(group)) return PlaybackSpeeds.variantKey();
+        if (SpeedBoost.GROUP.equals(group)) return SpeedBoost.variantKey();
+        return "";
     }
 
     /** Returns the edit to apply for {@code variant} (see {@link #variant}). */
     public static RuntimeBundle.Edit customize(RuntimeBundle.Edit edit, String variant) {
         if (TabOrder.GROUP.equals(edit.group)) return TabOrder.apply(edit, variant);
+        if (PlaybackSpeeds.GROUP.equals(edit.group)) return PlaybackSpeeds.apply(edit, variant);
+        if (SpeedBoost.GROUP.equals(edit.group)) return SpeedBoost.apply(edit, variant);
         return edit;
     }
 
     /** Called by RuntimeBundle when a patched bundle with this group is going to load. */
     public static void markActive(String group, String variant) {
         if (TabOrder.GROUP.equals(group)) TabOrder.markActive(variant);
+        if (PlaybackSpeeds.GROUP.equals(group)) PlaybackSpeeds.markActive(variant);
+        if (SpeedBoost.GROUP.equals(group)) SpeedBoost.markActive(variant);
     }
 
     static void setEnabled(String key, boolean enabled) {
