@@ -25,7 +25,8 @@ private const val PLAYER_ACCESS = "Lapp/laftel/extension/player/PlayerAccess;"
 /**
  * Internal patch: native buttons over the episode player's controls.
  *
- * 1. `LaftelPlayerView` implements the extension's `PlayerAccess` (position, duration, seek),
+ * 1. `LaftelPlayerView` implements the extension's `PlayerAccess` (position, duration, seek,
+ *    playback rate and quality as JS set them),
  *    so the extension needs neither reflection nor obfuscated Media3 names.
  * 2. Its constructor registers each player view with `PlayerOverlay`, which adds a transparent
  *    layer over the activity content and follows the JS controller's visibility.
@@ -104,6 +105,35 @@ internal val playerOverlayPatch = patch {
             """
                 invoke-virtual { p0, p1, p2 }, ${DexFormatter.INSTANCE.getMethodDescriptor(seekTo)}
                 return-void
+            """,
+        )
+
+        // Rate and quality as JS last set them: `this.playbackConfig.getPlaybackRate()` / `.getQuality()`.
+        val config = LaftelPlayerViewSetPlaybackConfigFingerprint
+        val configMethod = config.method
+        val configField = configMethod.getInstruction<Instruction>(config.instructionMatches[0].index)
+            .getReference<FieldReference>() ?: throw PatchException("setPlaybackConfig: no playbackConfig field")
+        val rateGetter = configMethod.getInstruction<Instruction>(config.instructionMatches[1].index)
+            .getReference<MethodReference>() ?: throw PatchException("setPlaybackConfig: no getPlaybackRate call")
+        val configFieldSmali = DexFormatter.INSTANCE.getFieldDescriptor(configField)
+        playerClass.addPatchInterface(
+            PLAYER_ACCESS,
+            "patch_getPlaybackRate",
+            """
+                iget-object v0, p0, $configFieldSmali
+                invoke-virtual { v0 }, ${DexFormatter.INSTANCE.getMethodDescriptor(rateGetter)}
+                move-result-wide v0
+                return-wide v0
+            """,
+        )
+        playerClass.addPatchInterface(
+            PLAYER_ACCESS,
+            "patch_getQuality",
+            """
+                iget-object v0, p0, $configFieldSmali
+                invoke-virtual { v0 }, ${DexFormatter.INSTANCE.getMethodDescriptor(PlaybackConfigGetQualityFingerprint.originalMethod)}
+                move-result-object v0
+                return-object v0
             """,
         )
 

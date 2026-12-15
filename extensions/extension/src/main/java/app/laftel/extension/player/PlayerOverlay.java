@@ -26,7 +26,9 @@ import app.laftel.extension.shared.Utils;
  *
  * The controls are React Native views (Hermes JS); a same-length bundle edit cannot add buttons.
  * Instead a transparent layer is added on top of the activity's content view, and its buttons
- * follow the JS controller:
+ * follow the JS controller. A left row (seek buttons) sits before the controller's "에피소드" button
+ * and a right row (long press switch, quality, speed) between its last button and the full screen
+ * button:
  * <ul>
  *   <li>Shown only while the player fills a landscape window (full screen) and the episode
  *       controller's bottom row ("에피소드" and "다음 화" buttons side by side) is on screen. The
@@ -98,7 +100,7 @@ public final class PlayerOverlay {
 
     private static void install(View player) {
         try {
-            if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable()) return;
+            if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable() && !MenuButtons.isAvailable()) return;
             View root = player.getRootView();
             View content = root.findViewById(android.R.id.content);
             if (!(content instanceof ViewGroup)) {
@@ -154,22 +156,38 @@ public final class PlayerOverlay {
         private final ViewGroup content;
         private final FrameLayout layer;
         private final LinearLayout bottomLeft;
+        /** Between the controller's bottom row buttons ("모먼트") and its full screen button. */
+        private final LinearLayout bottomRight;
 
         /** The player that the buttons act on, while they are shown. */
         private WeakReference<View> activePlayer = new WeakReference<>(null);
         private WeakReference<View> anchor = new WeakReference<>(null);
         private boolean loggedShown;
-        /** The seek buttons settings the row was built with ({@link SeekButtons#layoutKey}). */
+        /** The settings the rows were built with ({@link #layoutKey}). */
         private int builtLayout;
-        /** The long press speed switch in the row, or null. Hidden first when the row does not fit. */
+        /** The long press speed switch in the right row, or null. Hidden first when the row does not fit. */
         private View holdSwitch;
+        /** {@link #lineBounds} cache. */
+        private WeakReference<View> lineAnchor = new WeakReference<>(null);
+        private long lineAt;
+        /** Player and anchor window positions and player width the cache was computed for. */
+        private int lineGeometry;
+        private int[] lineCache;
+        /** Hidden because the app's drawer is open; checked every frame until it closes. */
+        private boolean hiddenForDrawer;
+        /**
+         * Laid-out widths the rows had at the last check; a row whose width changed (label change)
+         * is placed again, once per change.
+         */
+        private int seenLeftWidth = -1;
+        private int seenRightWidth = -1;
         private boolean loggedNoAnchor;
         private boolean loggedNoRoom;
 
-        /** What the bottom-left row is built from; the row is rebuilt when this changes. */
+        /** What the rows are built from; they are rebuilt when this changes. */
         private static int layoutKey() {
             int seek = SeekButtons.isAvailable() ? SeekButtons.layoutKey() : 0;
-            return seek * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
+            return (seek * 4 + MenuButtons.layoutKey()) * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
         }
 
         /** The host whose layer is a child of the window's content view, or null. */
@@ -205,6 +223,12 @@ public final class PlayerOverlay {
             layer.addView(bottomLeft, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
+            bottomRight = new LinearLayout(context);
+            bottomRight.setOrientation(LinearLayout.HORIZONTAL);
+            bottomRight.setGravity(Gravity.CENTER_VERTICAL);
+            layer.addView(bottomRight, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             buildButtons();
 
             content.addView(layer, new FrameLayout.LayoutParams(
@@ -226,15 +250,17 @@ public final class PlayerOverlay {
 
         private void buildButtons() {
             bottomLeft.removeAllViews();
+            bottomRight.removeAllViews();
             builtLayout = layoutKey();
             if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer);
             }
             holdSwitch = null;
             if (SpeedBoost.isPlayerButtonShown()) {
-                holdSwitch = HoldSwitch.create(bottomLeft.getContext());
-                bottomLeft.addView(holdSwitch);
+                holdSwitch = HoldSwitch.create(bottomRight.getContext());
+                bottomRight.addView(holdSwitch);
             }
+            MenuButtons.addButtons(bottomRight, this::currentPlayer);
         }
 
         void rebuild() {
@@ -258,11 +284,19 @@ public final class PlayerOverlay {
             try {
                 if (layer.getVisibility() == View.VISIBLE) {
                     View a = anchor.get();
-                    if (a == null || !a.isAttachedToWindow()) {
+                    int leftWidth = shownWidth(bottomLeft);
+                    int rightWidth = shownWidth(bottomRight);
+                    boolean resized = leftWidth != seenLeftWidth || rightWidth != seenRightWidth;
+                    seenLeftWidth = leftWidth;
+                    seenRightWidth = rightWidth;
+                    if (a == null || !a.isAttachedToWindow() || AppMenu.isKnownDrawerOpen(root) || resized) {
                         update();
                     } else {
                         layer.setAlpha(effectiveAlpha(a));
                     }
+                } else if (hiddenForDrawer && !AppMenu.isKnownDrawerOpen(root)) {
+                    // The drawer slides away without a layout pass.
+                    update();
                 }
             } catch (Throwable ex) {
                 Utils.logException("Player overlay: pre-draw failure", ex);
@@ -281,7 +315,7 @@ public final class PlayerOverlay {
                 if (layoutKey() != builtLayout) buildButtons();
                 View player = null;
                 View found = null;
-                if (bottomLeft.getChildCount() > 0 && !isInPictureInPicture()) {
+                if ((bottomLeft.getChildCount() > 0 || bottomRight.getChildCount() > 0) && !isInPictureInPicture()) {
                     player = fullScreenPlayer();
                     if (player != null) {
                         View cached = anchor.get();
@@ -297,6 +331,13 @@ public final class PlayerOverlay {
                     hide();
                     return;
                 }
+                // The app's settings drawer stays mounted while closed; the controller under an
+                // open drawer may stay mounted too. The buttons must not draw over the drawer.
+                if (AppMenu.isDrawerOpen(root)) {
+                    hide();
+                    hiddenForDrawer = true;
+                    return;
+                }
                 activePlayer = new WeakReference<>(player);
                 anchor = new WeakReference<>(found);
                 if (content.getChildAt(content.getChildCount() - 1) != layer) {
@@ -305,7 +346,7 @@ public final class PlayerOverlay {
                 if (!position(player, found)) {
                     if (!loggedNoRoom) {
                         loggedNoRoom = true;
-                        Utils.logDebug("Player overlay: no room left of the controller row");
+                        Utils.logDebug("Player overlay: no room beside the controller row");
                     }
                     hide();
                     return;
@@ -324,7 +365,12 @@ public final class PlayerOverlay {
             }
         }
 
+        private static int shownWidth(View row) {
+            return row.getVisibility() == View.VISIBLE ? row.getWidth() : -1;
+        }
+
         private void hide() {
+            hiddenForDrawer = false;
             if (layer.getVisibility() != View.GONE) layer.setVisibility(View.GONE);
             anchor = new WeakReference<>(null);
             activePlayer = new WeakReference<>(null);
@@ -382,6 +428,19 @@ public final class PlayerOverlay {
             return false;
         }
 
+        private static boolean hasAnyText(View view, int depth) {
+            if (view instanceof TextView) {
+                CharSequence text = ((TextView) view).getText();
+                return text != null && text.toString().trim().length() > 0;
+            }
+            if (!(view instanceof ViewGroup) || depth == 0) return false;
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasAnyText(group.getChildAt(i), depth - 1)) return true;
+            }
+            return false;
+        }
+
         /** The view's content description, else the text of a text view inside it (two levels). */
         private static boolean hasDescription(View view, String expected) {
             CharSequence description = view.getContentDescription();
@@ -405,8 +464,10 @@ public final class PlayerOverlay {
         }
 
         /**
-         * Puts the bottom-left buttons on the anchor's row, from the player's left edge, and
-         * returns false when they would overlap the anchor.
+         * Puts the rows on the anchor's line: the left row from the player's left edge up to the
+         * anchor ("에피소드"), the right row ending at the controller's full screen button and
+         * starting after its last button ("모먼트"). A row that does not fit is hidden; the
+         * long press switch goes first. Returns false when no row is shown.
          */
         private boolean position(View player, View found) {
             int[] layerAt = new int[2];
@@ -415,34 +476,164 @@ public final class PlayerOverlay {
             player.getLocationInWindow(playerAt);
             int[] anchorAt = new int[2];
             found.getLocationInWindow(anchorAt);
+            float centerY = anchorAt[1] - layerAt[1] + found.getHeight() / 2f;
+            boolean shown = false;
 
-            if (bottomLeft.getMeasuredWidth() == 0) {
-                int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-                bottomLeft.measure(spec, spec);
+            if (bottomLeft.getChildCount() > 0) {
+                measure(bottomLeft);
+                float x = playerAt[0] - layerAt[0] + dp(2);
+                float limit = anchorAt[0] - layerAt[0] - dp(8);
+                shown |= place(bottomLeft, x, limit - x, centerY, false);
+            } else {
+                bottomLeft.setVisibility(View.GONE);
             }
-            float x = playerAt[0] - layerAt[0] + dp(2);
-            float limit = anchorAt[0] - layerAt[0] - dp(8);
-            // When everything does not fit, drop the switch first so the seek buttons stay.
-            if (holdSwitch != null) {
-                int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
-                holdSwitch.measure(spec, spec);
-                int switchWidth = holdSwitch.getMeasuredWidth();
-                int others = bottomLeft.getMeasuredWidth()
-                        - (holdSwitch.getVisibility() == View.GONE ? 0 : switchWidth);
-                boolean fits = x + others + switchWidth <= limit || others == 0;
-                int wanted = fits ? View.VISIBLE : View.GONE;
+
+            if (bottomRight.getChildCount() > 0) {
+                // Current labels before the fit check: a row hidden for lack of room does not refresh.
+                MenuButtons.refreshLabels(bottomRight);
+                int[] bounds = lineBounds(player, found, playerAt, anchorAt);
+                int lastRight = bounds[0];
+                int fullScreenLeft = bounds[1];
+                float left = lastRight - layerAt[0] + dp(8);
+                float right = fullScreenLeft - layerAt[0] - dp(4);
+                measure(bottomRight);
+                shown |= place(bottomRight, left, right - left, centerY, true);
+            } else {
+                bottomRight.setVisibility(View.GONE);
+            }
+            return shown;
+        }
+
+        /**
+         * Shows the row within [x, x + room] (right-aligned if asked), dropping the long press
+         * switch first when the row is too wide.
+         */
+        private boolean place(LinearLayout row, float x, float room, float centerY, boolean alignRight) {
+            if (holdSwitch != null && holdSwitch.getParent() == row) {
+                int switchWidth = childWidth(holdSwitch);
+                int others = contentWidth(row) - (holdSwitch.getVisibility() == View.GONE ? 0 : switchWidth);
+                int wanted = others + switchWidth <= room || others == 0 ? View.VISIBLE : View.GONE;
                 if (holdSwitch.getVisibility() != wanted) {
                     holdSwitch.setVisibility(wanted);
-                    bottomLeft.measure(spec, spec);
+                    measure(row);
                 }
             }
-            int width = bottomLeft.getMeasuredWidth();
-            int height = bottomLeft.getMeasuredHeight();
-            float y = anchorAt[1] - layerAt[1] + found.getHeight() / 2f - height / 2f;
-            if (x + width > limit) return false;
-            bottomLeft.setTranslationX(x);
-            bottomLeft.setTranslationY(y);
+            // The laid-out width when the row's layout is current (exact); else the estimate.
+            int width = row.getVisibility() == View.VISIBLE && !row.isLayoutRequested() && row.getWidth() > 0
+                    ? row.getWidth() : contentWidth(row);
+            if (width == 0 || width > room) {
+                if (row.getVisibility() != View.GONE) row.setVisibility(View.GONE);
+                return false;
+            }
+            if (row.getVisibility() != View.VISIBLE) row.setVisibility(View.VISIBLE);
+            row.setTranslationX(alignRight ? x + room - width : x);
+            row.setTranslationY(centerY - row.getMeasuredHeight() / 2f);
             return true;
+        }
+
+        private static void measure(View view) {
+            int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
+            view.measure(spec, spec);
+        }
+
+        /**
+         * The width the row takes at its next layout, from its children's text. Not from
+         * measure(): a view keeps measure results per spec, and one cached while a label was
+         * shorter ("속도 -") was returned after the label grew, until the row was rebuilt; the row
+         * was then placed 32dp too far right, over the full screen button (menu-2, menu-3).
+         */
+        private static int contentWidth(LinearLayout row) {
+            int width = row.getPaddingLeft() + row.getPaddingRight();
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child.getVisibility() == View.GONE) continue;
+                ViewGroup.LayoutParams params = child.getLayoutParams();
+                if (params instanceof ViewGroup.MarginLayoutParams) {
+                    ViewGroup.MarginLayoutParams margins = (ViewGroup.MarginLayoutParams) params;
+                    width += margins.leftMargin + margins.rightMargin;
+                }
+                width += childWidth(child);
+            }
+            return width;
+        }
+
+        private static int childWidth(View view) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params != null && params.width >= 0) return params.width; // fixed (position readout)
+            if (view instanceof TextView) {
+                TextView text = (TextView) view;
+                int wanted = (int) Math.ceil(android.text.Layout.getDesiredWidth(text.getText(), text.getPaint()))
+                        + text.getCompoundPaddingLeft() + text.getCompoundPaddingRight();
+                return Math.max(wanted, text.getMinimumWidth());
+            }
+            measure(view);
+            return view.getMeasuredWidth();
+        }
+
+        /**
+         * The free part of the anchor's line for the right row, in window x: {last right, end}.
+         * The end is the left edge of the full screen button: an icon button (no text) at least
+         * 32dp wide that ends at the player's right edge. Without one, its usual room stays free.
+         * Recomputed when the anchor changes and at most once a second otherwise (the scan covers
+         * the window).
+         */
+        private int[] lineBounds(View player, View found, int[] playerAt, int[] anchorAt) {
+            long now = android.os.SystemClock.uptimeMillis();
+            int geometry = java.util.Arrays.hashCode(new int[]{playerAt[0], playerAt[1], player.getWidth(), anchorAt[0], anchorAt[1]});
+            if (lineAnchor.get() == found && lineGeometry == geometry && now - lineAt < 1000 && lineCache != null) {
+                return lineCache;
+            }
+            // (A result without the full screen button is not kept: the controller may be mid fade-in.)
+            int top = anchorAt[1];
+            int bottom = anchorAt[1] + found.getHeight();
+            int playerRight = playerAt[0] + player.getWidth();
+            List<int[]> line = new ArrayList<>();
+            collectLine(root, top, bottom, line);
+            int end = playerRight - dp(56);
+            int[] fullScreen = null;
+            for (int[] item : line) {
+                boolean icon = item[2] == 0 && item[1] - item[0] >= dp(32) && item[1] >= playerRight - dp(24);
+                if (icon && (fullScreen == null || item[1] - item[0] > fullScreen[1] - fullScreen[0])) fullScreen = item;
+            }
+            if (fullScreen != null) end = fullScreen[0];
+            int lastRight = anchorAt[0] + found.getWidth();
+            for (int[] item : line) {
+                if (item[2] == 1 && item[1] <= end && item[1] > lastRight) lastRight = item[1];
+            }
+            int[] result = {lastRight, end};
+            if (lineCache == null || lineCache[0] != result[0] || lineCache[1] != result[1]) {
+                Utils.logDebug("Player overlay: right row room " + result[0] + ".." + result[1]
+                        + (fullScreen == null ? " (no full screen button)" : ""));
+            }
+            lineAnchor = new WeakReference<>(fullScreen != null ? found : null);
+            lineAt = now;
+            lineGeometry = geometry;
+            lineCache = result;
+            return result;
+        }
+
+        /**
+         * Window {left, right, hasText} of clickable views on screen (not ours) centered within
+         * [top, bottom].
+         */
+        private void collectLine(View view, int top, int bottom, List<int[]> out) {
+            if (view == layer || view.getVisibility() != View.VISIBLE) return;
+            if (view.isClickable() && view.getWidth() > 0) {
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                int center = at[1] + view.getHeight() / 2;
+                // Not by alpha: the controller fades in, and its buttons count while it does.
+                android.graphics.Rect visible = new android.graphics.Rect();
+                if (center >= top && center <= bottom && view.isShown() && view.getGlobalVisibleRect(visible)) {
+                    out.add(new int[]{at[0], at[0] + view.getWidth(), hasAnyText(view, 3) ? 1 : 0});
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    collectLine(group.getChildAt(i), top, bottom, out);
+                }
+            }
         }
 
         private float effectiveAlpha(View view) {

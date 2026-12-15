@@ -61,3 +61,34 @@ internal object LaftelPlayerViewEmitProgressFingerprint : Fingerprint(
         methodCall(definingClass = "Ljava/lang/Math;", name = "max", location = MatchAfterImmediately()),
     ),
 )
+
+/** First-party playback settings that JS passes to the player (not obfuscated). */
+internal const val PLAYBACK_CONFIG = "Lnet/laftel/player/PlaybackConfig;"
+
+/**
+ * `LaftelPlayerView.setPlaybackConfig(next)`: `this.playbackConfig = next`, then the rate goes to
+ * the player through `next.getPlaybackRate()`. Gives the field and the getter.
+ */
+internal object LaftelPlayerViewSetPlaybackConfigFingerprint : Fingerprint(
+    definingClass = LAFTEL_PLAYER_VIEW,
+    name = "setPlaybackConfig\$laftel_team_laftel_player_release",
+    returnType = "V",
+    parameters = listOf(PLAYBACK_CONFIG),
+    filters = listOf(
+        fieldAccess(
+            definingClass = LAFTEL_PLAYER_VIEW,
+            name = "playbackConfig",
+            type = PLAYBACK_CONFIG,
+            opcode = Opcode.IPUT_OBJECT,
+        ),
+        methodCall(definingClass = PLAYBACK_CONFIG, name = "getPlaybackRate", returnType = "D", parameters = listOf()),
+    ),
+)
+
+/** `PlaybackConfig.getQuality()`: the Kotlin property getter ("auto" or a height label). */
+internal object PlaybackConfigGetQualityFingerprint : Fingerprint(
+    definingClass = PLAYBACK_CONFIG,
+    name = "getQuality",
+    returnType = "Ljava/lang/String;",
+    parameters = listOf(),
+)

@@ -15,4 +15,10 @@ public interface PlayerAccess {
 
     /** The app's own seek, the same one JS calls ({@code seekTo(ms)}). Main thread only. */
     void patch_seekToMs(double positionMs);
+
+    /** The playback rate that JS last set ({@code PlaybackConfig.playbackRate}). */
+    double patch_getPlaybackRate();
+
+    /** The quality that JS last set ({@code PlaybackConfig.quality}): "auto", a height label, or null. */
+    String patch_getQuality();
 }

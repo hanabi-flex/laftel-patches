@@ -44,6 +44,7 @@ import java.util.Set;
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.player.PlaybackSpeeds;
+import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.shared.AppRestart;
@@ -396,7 +397,7 @@ final class PatchSettingsScreen {
             }
 
             // Buttons on the video player. They apply right away, without a restart.
-            if (SeekButtons.isAvailable() || SpeedBoost.isAvailable()) {
+            if (SeekButtons.isAvailable() || SpeedBoost.isAvailable() || MenuButtons.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
                 if (SeekButtons.isAvailable()) {
                     player.addView(instantSwitchRow("초·프레임 이동 버튼",
@@ -406,12 +407,23 @@ final class PatchSettingsScreen {
                     player.addView(readoutRow());
                 }
                 if (SpeedBoost.isAvailable()) {
-                    player.addView(instantSwitchRow("길게 눌러 빨리 재생 켜기·끄기 버튼",
-                            "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 '길게 2배 켬/끔' 버튼을 둡니다. "
-                                    + "누르면 바로 다음 길게 누르기부터 적용됩니다. "
+                    player.addView(instantSwitchRow("길게 눌러 배속 스위치",
+                            "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 '길게 눌러 배속' 켜기·끄기 스위치를 둡니다. "
+                                    + "누르면 바로 다음 길게 누르기부터 적용됩니다. 자리가 모자라면 이 스위치부터 숨깁니다. "
                                     + "위의 '길게 눌러 빨리 재생'이 끄기이면 나타나지 않습니다. "
                                     + "패치한 번들을 쓰지 못한 실행에서는 버튼이 나타나지 않고, 길게 누르기는 라프텔 기본 동작(2배)을 따릅니다.",
                             SpeedBoost.isPlayerButtonOn(), SpeedBoost::setPlayerButtonOn));
+                }
+                if (MenuButtons.isAvailable()) {
+                    player.addView(instantSwitchRow("화질 버튼",
+                            "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 현재 화질을 보여 주는 버튼을 둡니다. "
+                                    + "누르면 라프텔의 화질 설정 목록이 열립니다.",
+                            MenuButtons.isQualityOn(), MenuButtons::setQualityOn));
+                    player.addView(instantSwitchRow("재생 속도 버튼",
+                            "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 현재 재생 속도를 보여 주는 버튼을 둡니다. "
+                                    + "누르면 라프텔의 재생 속도 목록이 열리고, 길게 누르면 1배속(x 1.0)으로 돌아갑니다. "
+                                    + "두 버튼 모두 라프텔의 메뉴를 대신 눌러 주는 방식이라 메뉴가 잠깐 보일 수 있습니다.",
+                            MenuButtons.isSpeedOn(), MenuButtons::setSpeedOn));
                 }
             }
 
