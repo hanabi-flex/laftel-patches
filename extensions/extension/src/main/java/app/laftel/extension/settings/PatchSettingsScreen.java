@@ -1,0 +1,604 @@
+package app.laftel.extension.settings;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.app.Dialog;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.res.ColorStateList;
+import android.content.res.Configuration;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
+import android.graphics.drawable.Drawable;
+import android.graphics.drawable.RippleDrawable;
+import android.net.Uri;
+import android.os.Build;
+import android.text.TextUtils;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.Switch;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
+import app.laftel.extension.BuildConfig;
+import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.shared.AppRestart;
+import app.laftel.extension.shared.Utils;
+
+/**
+ * Full-screen patch settings screen, drawn over MainActivity as a Dialog so no manifest change
+ * is needed. Styled after Laftel's own settings screen (light and dark).
+ */
+final class PatchSettingsScreen {
+
+    /** Page that Laftel's former "오픈소스 라이센스" row opened (WebSoftwareLicense screen). */
+    static final String LICENSE_URL = "https://policy.laftel.net/software-license/";
+
+    private static final int PURPLE = 0xFF816BFF;
+
+    private static WeakReference<Dialog> showing = new WeakReference<>(null);
+
+    private PatchSettingsScreen() {
+    }
+
+    /** Must run on the main thread. */
+    static void show(Activity activity) {
+        try {
+            Dialog current = showing.get();
+            if (current != null && current.isShowing()) return;
+            if (activity.isFinishing()) return;
+            Dialog dialog = new PatchSettingsScreen.Screen(activity, isDarkTheme(activity)).dialog;
+            showing = new WeakReference<>(dialog);
+            dialog.show();
+            Utils.logInfo("Patch settings opened");
+        } catch (Throwable ex) {
+            Utils.logException("Failed to show patch settings", ex);
+        }
+    }
+
+    /**
+     * Laftel stores its own theme choice in MMKV, which the extension does not read. The status bar
+     * icon style that the current screen set is a reliable proxy: dark icons mean a light screen.
+     */
+    @SuppressWarnings("deprecation")
+    private static boolean isDarkTheme(Activity activity) {
+        try {
+            Window window = activity.getWindow();
+            if (window != null) {
+                if (Build.VERSION.SDK_INT >= 30) {
+                    WindowInsetsController controller = window.getInsetsController();
+                    if (controller != null) {
+                        return (controller.getSystemBarsAppearance()
+                                & WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) == 0;
+                    }
+                }
+                return (window.getDecorView().getSystemUiVisibility()
+                        & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) == 0;
+            }
+        } catch (Throwable ex) {
+            Utils.logException("Theme detection failed", ex);
+        }
+        int night = activity.getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
+        return night == Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    /** Colors from Laftel's design tokens (3.124.0). */
+    private static final class Palette {
+        final int background;
+        final int page;
+        final int divider;
+        final int text;
+        final int textSecondary;
+        final int textTertiary;
+        final int ripple;
+
+        Palette(boolean dark) {
+            background = dark ? 0xFF121212 : 0xFFFFFFFF;
+            page = dark ? 0xFF000000 : 0xFFF5F5F5;
+            divider = dark ? 0xFF323232 : 0xFFEEEEEE;
+            text = dark ? 0xFFF7F7F7 : 0xFF121212;
+            textSecondary = dark ? 0xFFE2E2E2 : 0xFF505050;
+            textTertiary = dark ? 0xFFABABAB : 0xFF8A8A8A;
+            ripple = dark ? 0x33FFFFFF : 0x1A000000;
+        }
+    }
+
+    private static final class Screen {
+        final Activity activity;
+        final boolean dark;
+        final Palette palette;
+        final Dialog dialog;
+        final Typeface regular;
+        final Typeface bold;
+        final Map<String, Boolean> initialValues = new LinkedHashMap<>();
+        final Map<String, TextView> pendingNotes = new LinkedHashMap<>();
+        View content;
+        boolean closing;
+
+        Screen(Activity activity, boolean dark) {
+            this.activity = activity;
+            this.dark = dark;
+            this.palette = new Palette(dark);
+            this.regular = font(activity, "pretendard_regular", Typeface.NORMAL);
+            this.bold = font(activity, "pretendard_bold", Typeface.BOLD);
+
+            dialog = new Dialog(activity, dark
+                    ? android.R.style.Theme_Material_NoActionBar
+                    : android.R.style.Theme_Material_Light_NoActionBar) {
+                @Override
+                public void onBackPressed() {
+                    requestClose();
+                }
+            };
+            dialog.setCancelable(true);
+            dialog.setContentView(buildContent());
+            setUpWindow(dialog.getWindow());
+            dialog.setOnShowListener(d -> animateIn());
+        }
+
+        // ---- window ----
+
+        @SuppressWarnings("deprecation")
+        private void setUpWindow(Window window) {
+            if (window == null) return;
+            window.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
+            window.setBackgroundDrawable(new ColorDrawable(palette.background));
+            window.addFlags(WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS);
+            window.setStatusBarColor(Color.TRANSPARENT);
+            window.setNavigationBarColor(Color.TRANSPARENT);
+            if (Build.VERSION.SDK_INT >= 30) {
+                window.setDecorFitsSystemWindows(false);
+                WindowInsetsController controller = window.getInsetsController();
+                if (controller != null) {
+                    int mask = WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS
+                            | WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS;
+                    controller.setSystemBarsAppearance(dark ? 0 : mask, mask);
+                }
+            } else {
+                int flags = View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                        | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                        | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+                if (!dark) {
+                    flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                    if (Build.VERSION.SDK_INT >= 26) flags |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                }
+                window.getDecorView().setSystemUiVisibility(flags);
+            }
+        }
+
+        private void animateIn() {
+            if (content == null) return;
+            content.setAlpha(0f);
+            content.setTranslationX(dp(32));
+            content.animate().alpha(1f).translationX(0f).setDuration(180).start();
+        }
+
+        private void dismissAnimated() {
+            if (content == null) {
+                dismissQuietly();
+                return;
+            }
+            content.animate().alpha(0f).translationX(dp(32)).setDuration(150)
+                    .withEndAction(this::dismissQuietly).start();
+        }
+
+        private void dismissQuietly() {
+            try {
+                if (dialog.isShowing()) dialog.dismiss();
+            } catch (Throwable ex) {
+                Utils.logException("Failed to close patch settings", ex);
+            }
+        }
+
+        // ---- close / restart ----
+
+        void requestClose() {
+            if (closing) return;
+            try {
+                if (!hasChanges()) {
+                    closing = true;
+                    dismissAnimated();
+                    return;
+                }
+                showRestartPrompt();
+            } catch (Throwable ex) {
+                Utils.logException("Close patch settings failure", ex);
+                dismissQuietly();
+            }
+        }
+
+        private boolean hasChanges() {
+            for (Map.Entry<String, Boolean> entry : initialValues.entrySet()) {
+                if (PatchSettings.isEnabled(entry.getKey()) != entry.getValue()) return true;
+            }
+            return false;
+        }
+
+        private void showRestartPrompt() {
+            AlertDialog prompt = new AlertDialog.Builder(activity, dark
+                    ? android.R.style.Theme_DeviceDefault_Dialog_Alert
+                    : android.R.style.Theme_DeviceDefault_Light_Dialog_Alert)
+                    .setTitle("앱을 다시 시작할까요?")
+                    .setMessage("변경한 패치 설정은 앱을 다시 시작해야 적용됩니다.\n"
+                            + "진행 중인 다운로드가 있으면 멈춥니다.")
+                    .setPositiveButton("지금 재시작", (d, which) -> {
+                        closing = true;
+                        RuntimeBundle.resetCrashGuard();
+                        if (!AppRestart.restart(activity)) {
+                            // Could not restart: close the screen; settings apply on the next start.
+                            dismissAnimated();
+                        }
+                    })
+                    .setNegativeButton("나중에", (d, which) -> {
+                        closing = true;
+                        Utils.logInfo("Patch settings changed, restart postponed");
+                        dismissAnimated();
+                    })
+                    .create();
+            prompt.setOnShowListener(d -> {
+                prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(PURPLE);
+                prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(palette.textTertiary);
+            });
+            prompt.show();
+        }
+
+        // ---- content ----
+
+        private View buildContent() {
+            LinearLayout root = new LinearLayout(activity);
+            root.setOrientation(LinearLayout.VERTICAL);
+            root.setBackgroundColor(palette.background);
+            root.setOnApplyWindowInsetsListener(this::applyInsets);
+
+            root.addView(buildHeader(), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(56)));
+            root.addView(divider(), new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.5f))));
+
+            ScrollView scroll = new ScrollView(activity);
+            scroll.setFillViewport(true);
+            scroll.setBackgroundColor(palette.page);
+            scroll.setClipToPadding(false);
+            scroll.setTag("scroll");
+
+            LinearLayout list = new LinearLayout(activity);
+            list.setOrientation(LinearLayout.VERTICAL);
+            list.setPadding(0, dp(8), 0, dp(24));
+            buildSections(list);
+            scroll.addView(list, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            root.addView(scroll, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+            content = root;
+            return root;
+        }
+
+        @SuppressWarnings("deprecation")
+        private WindowInsets applyInsets(View view, WindowInsets insets) {
+            int left = insets.getSystemWindowInsetLeft();
+            int top = insets.getSystemWindowInsetTop();
+            int right = insets.getSystemWindowInsetRight();
+            int bottom = insets.getSystemWindowInsetBottom();
+            view.setPadding(left, top, right, 0);
+            View scroll = view.findViewWithTag("scroll");
+            if (scroll != null) scroll.setPadding(0, 0, 0, bottom);
+            return insets;
+        }
+
+        private View buildHeader() {
+            FrameLayout header = new FrameLayout(activity);
+            header.setBackgroundColor(palette.background);
+
+            TextView title = text("패치 설정", 17, palette.text, bold);
+            title.setGravity(Gravity.CENTER);
+            header.addView(title, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER));
+
+            BackChevron back = new BackChevron(activity, palette.text);
+            back.setContentDescription("뒤로");
+            back.setBackground(ripple(true));
+            back.setOnClickListener(v -> requestClose());
+            FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(dp(48), dp(48),
+                    Gravity.START | Gravity.CENTER_VERTICAL);
+            backParams.leftMargin = dp(4);
+            header.addView(back, backParams);
+            return header;
+        }
+
+        private void buildSections(LinearLayout list) {
+            // Features that can be switched on and off.
+            Set<String> groups = RuntimeBundle.getAvailableGroups();
+            List<String> active = RuntimeBundle.getActiveGroups();
+            LinearLayout features = section(list, "기능");
+            int shown = 0;
+            for (String key : groups) {
+                PatchSettings.Toggle toggle = PatchSettings.findToggle(key);
+                if (toggle == null) continue;
+                features.addView(toggleRow(toggle, active.contains(key)));
+                shown++;
+            }
+            if (shown == 0) {
+                features.addView(note("이 앱에 적용된 패치에는 켜고 끌 수 있는 기능이 없습니다."));
+            }
+            if (RuntimeBundle.isGuardTripped()) {
+                features.addView(note("패치된 화면으로 시작하는 데 여러 번 실패해서 이번에는 원래 화면으로 실행했습니다. "
+                        + "앱을 다시 시작하면 다시 시도합니다."));
+            } else if (RuntimeBundle.getLastError() != null) {
+                features.addView(note("패치된 화면을 준비하지 못해 원래 화면으로 실행 중입니다."));
+            }
+
+            // Patch information.
+            LinearLayout info = section(list, "패치 정보");
+            info.addView(valueRow("패치 버전", BuildConfig.PATCHES_VERSION));
+            info.addView(valueRow("라프텔 버전", appVersion()));
+            List<String> applied = PatchSettings.getAppliedPatchList();
+            info.addView(valueRow("적용된 패치", applied.isEmpty() ? "없음" : applied.size() + "개"));
+            for (String name : applied) {
+                info.addView(listItem(name));
+            }
+
+            // Links.
+            LinearLayout about = section(list, "정보");
+            about.addView(linkRow("오픈소스 라이센스", () -> openUrl(LICENSE_URL)));
+
+            TextView footer = text("라프텔에서 제공하지 않는 비공식 패치입니다. 앱에 문제가 생기면 "
+                    + "패치하지 않은 앱에서도 같은 문제가 있는지 확인해 주세요.", 12, palette.textTertiary, regular);
+            footer.setPadding(dp(16), dp(16), dp(16), 0);
+            footer.setLineSpacing(0, 1.3f);
+            list.addView(footer);
+        }
+
+        private LinearLayout section(LinearLayout list, String title) {
+            TextView header = text(title, 13, palette.textTertiary, bold);
+            header.setPadding(dp(16), dp(16), dp(16), dp(8));
+            list.addView(header);
+
+            LinearLayout body = new LinearLayout(activity);
+            body.setOrientation(LinearLayout.VERTICAL);
+            body.setBackgroundColor(palette.background);
+            list.addView(body, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            return body;
+        }
+
+        private View toggleRow(PatchSettings.Toggle toggle, boolean activeNow) {
+            boolean value = PatchSettings.isEnabled(toggle.key);
+            initialValues.put(toggle.key, value);
+
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView title = text(toggle.title, 16, palette.text, regular);
+            texts.addView(title);
+            TextView summary = text(toggle.summary, 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            texts.addView(summary);
+            TextView pending = text("앱을 다시 시작하면 적용됩니다.", 13, PURPLE, regular);
+            pending.setPadding(0, dp(4), 0, 0);
+            texts.addView(pending);
+            pendingNotes.put(toggle.key, pending);
+            updatePending(toggle.key, value, activeNow);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            Switch toggleSwitch = new Switch(activity);
+            toggleSwitch.setChecked(value);
+            toggleSwitch.setContentDescription(toggle.title);
+            styleSwitch(toggleSwitch);
+            LinearLayout.LayoutParams switchParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            switchParams.leftMargin = dp(12);
+            row.addView(toggleSwitch, switchParams);
+
+            toggleSwitch.setOnCheckedChangeListener((button, checked) -> {
+                try {
+                    PatchSettings.setEnabled(toggle.key, checked);
+                    updatePending(toggle.key, checked, activeNow);
+                    Utils.logInfo("Patch setting " + toggle.key + " = " + checked);
+                } catch (Throwable ex) {
+                    Utils.logException("Failed to save patch setting", ex);
+                }
+            });
+            row.setOnClickListener(v -> toggleSwitch.toggle());
+            return row;
+        }
+
+        private void updatePending(String key, boolean value, boolean activeNow) {
+            TextView note = pendingNotes.get(key);
+            if (note != null) note.setVisibility(value != activeNow ? View.VISIBLE : View.GONE);
+        }
+
+        private void styleSwitch(Switch toggleSwitch) {
+            int[][] states = {{android.R.attr.state_checked}, {}};
+            toggleSwitch.setThumbTintList(new ColorStateList(states, new int[]{
+                    PURPLE, dark ? 0xFFBDBDBD : 0xFFFFFFFF}));
+            toggleSwitch.setTrackTintList(new ColorStateList(states, new int[]{
+                    (PURPLE & 0x00FFFFFF) | 0x80000000, dark ? 0xFF505050 : 0xFFBDBDBD}));
+        }
+
+        private View valueRow(String label, String value) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(16), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.addView(text(label, 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView valueView = text(value, 15, palette.textTertiary, regular);
+            valueView.setGravity(Gravity.END);
+            valueView.setTextIsSelectable(true);
+            row.addView(valueView);
+            return row;
+        }
+
+        private View listItem(String name) {
+            TextView item = text("· " + name, 14, palette.textSecondary, regular);
+            item.setPadding(dp(24), 0, dp(16), dp(10));
+            return item;
+        }
+
+        private View linkRow(String label, Runnable action) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+            row.addView(text(label, 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            row.addView(chevron, new LinearLayout.LayoutParams(dp(24), dp(24)));
+            row.setOnClickListener(v -> action.run());
+            return row;
+        }
+
+        private View note(String message) {
+            TextView note = text(message, 13, palette.textTertiary, regular);
+            note.setPadding(dp(16), dp(12), dp(16), dp(12));
+            note.setLineSpacing(0, 1.2f);
+            return note;
+        }
+
+        private View divider() {
+            View view = new View(activity);
+            view.setBackgroundColor(palette.divider);
+            return view;
+        }
+
+        private TextView text(String value, float sp, int color, Typeface typeface) {
+            TextView view = new TextView(activity);
+            view.setText(value);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_SP, sp);
+            view.setTextColor(color);
+            view.setTypeface(typeface);
+            view.setIncludeFontPadding(false);
+            view.setEllipsize(TextUtils.TruncateAt.END);
+            return view;
+        }
+
+        private Drawable ripple(boolean borderless) {
+            return new RippleDrawable(ColorStateList.valueOf(palette.ripple), null,
+                    borderless ? null : new ColorDrawable(Color.WHITE));
+        }
+
+        private void openUrl(String url) {
+            try {
+                Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                activity.startActivity(intent);
+            } catch (Throwable ex) {
+                Utils.logException("Failed to open " + url, ex);
+            }
+        }
+
+        @SuppressWarnings("deprecation")
+        private String appVersion() {
+            try {
+                PackageInfo info = activity.getPackageManager().getPackageInfo(activity.getPackageName(), 0);
+                long code = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
+                return info.versionName + " (" + code + ")";
+            } catch (Throwable ex) {
+                return "알 수 없음";
+            }
+        }
+
+        private int dp(float value) {
+            return Math.round(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, value,
+                    activity.getResources().getDisplayMetrics()));
+        }
+    }
+
+    private static Typeface font(Context context, String name, int fallbackStyle) {
+        try {
+            if (Build.VERSION.SDK_INT >= 26) {
+                int id = context.getResources().getIdentifier(name, "font", context.getPackageName());
+                if (id != 0) {
+                    Typeface typeface = context.getResources().getFont(id);
+                    if (typeface != null) return typeface;
+                }
+            }
+        } catch (Throwable ex) {
+            Utils.logException("Font " + name + " not available", ex);
+        }
+        return Typeface.create(Typeface.SANS_SERIF, fallbackStyle);
+    }
+
+    /** "<" chevron in the style of Laftel's header back button. */
+    private static class BackChevron extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final boolean forward;
+
+        BackChevron(Context context, int color) {
+            this(context, color, false);
+        }
+
+        BackChevron(Context context, int color, boolean forward) {
+            super(context);
+            this.forward = forward;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP,
+                    forward ? 1.8f : 2.2f, context.getResources().getDisplayMetrics()));
+            setClickable(!forward);
+            setFocusable(!forward);
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float size = Math.min(w, h) * (forward ? 0.28f : 0.24f);
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float half = size / 2f;
+            path.reset();
+            if (forward) {
+                path.moveTo(cx - half, cy - size);
+                path.lineTo(cx + half, cy);
+                path.lineTo(cx - half, cy + size);
+            } else {
+                path.moveTo(cx + half, cy - size);
+                path.lineTo(cx - half, cy);
+                path.lineTo(cx + half, cy + size);
+            }
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** ">" chevron used at the end of link rows. */
+    private static final class ForwardChevron extends BackChevron {
+        ForwardChevron(Context context, int color) {
+            super(context, color, true);
+        }
+    }
+}
