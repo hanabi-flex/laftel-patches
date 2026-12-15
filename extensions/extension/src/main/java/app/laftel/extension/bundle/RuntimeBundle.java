@@ -18,9 +18,12 @@ import java.security.MessageDigest;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.TreeMap;
 import java.util.TreeSet;
 
 import app.laftel.extension.settings.PatchSettings;
@@ -65,12 +68,23 @@ public final class RuntimeBundle {
         public final long offset;
         public final byte[] original;
         public final byte[] replacement;
+        /** Optional data for the patch that registered the edit (see PatchSettings.customize). */
+        public final String params;
 
-        Edit(String group, long offset, byte[] original, byte[] replacement) {
+        Edit(String group, long offset, byte[] original, byte[] replacement, String params) {
             this.group = group;
             this.offset = offset;
             this.original = original;
             this.replacement = replacement;
+            this.params = params;
+        }
+
+        /** Same edit with other replacement bytes of the same length. */
+        public Edit withReplacement(byte[] newReplacement) {
+            if (newReplacement.length != original.length) {
+                throw new IllegalArgumentException("Edit is not same-length: " + group + " @" + offset);
+            }
+            return new Edit(group, offset, original, newReplacement, params);
         }
     }
 
@@ -86,7 +100,7 @@ public final class RuntimeBundle {
 
     /**
      * Patch-time stub. The runtime bundle patch replaces the body with the edit spec:
-     * one edit per line, {@code group|offset|originalHex|replacementHex}.
+     * one edit per line, {@code group|offset|originalHex|replacementHex[|params]}.
      */
     public static String getSpec() {
         return null;
@@ -152,13 +166,16 @@ public final class RuntimeBundle {
             line = line.trim();
             if (line.isEmpty()) continue;
             String[] parts = line.split("\\|");
-            if (parts.length != 4) throw new IllegalArgumentException("Bad spec line: " + line);
+            if (parts.length != 4 && parts.length != 5) {
+                throw new IllegalArgumentException("Bad spec line: " + line);
+            }
             byte[] original = hexToBytes(parts[2]);
             byte[] replacement = hexToBytes(parts[3]);
             if (original.length != replacement.length || original.length == 0) {
                 throw new IllegalArgumentException("Edit is not same-length: " + line);
             }
-            edits.add(new Edit(parts[0], Long.parseLong(parts[1]), original, replacement));
+            String params = parts.length == 5 ? parts[4] : null;
+            edits.add(new Edit(parts[0], Long.parseLong(parts[1]), original, replacement, params));
         }
         return edits;
     }
@@ -169,14 +186,35 @@ public final class RuntimeBundle {
         List<Edit> all = parseSpec();
         if (all.isEmpty()) return null;
 
-        Set<String> enabled = new TreeSet<>();
-        List<Edit> edits = new ArrayList<>();
+        // Read each group's settings once, so the cache key, the bytes and the active state agree.
+        Map<String, String> variants = new TreeMap<>();
+        Set<String> failed = new TreeSet<>(); // Groups that are off or whose settings failed.
+        Map<String, List<Edit>> byGroup = new LinkedHashMap<>();
         for (Edit edit : all) {
-            if (PatchSettings.isEnabled(edit.group)) {
-                enabled.add(edit.group);
-                edits.add(edit);
+            if (failed.contains(edit.group)) continue;
+            if (!variants.containsKey(edit.group)) {
+                if (!PatchSettings.isEnabled(edit.group)) {
+                    failed.add(edit.group); // Not an error, just skipped.
+                    continue;
+                }
+                variants.put(edit.group, PatchSettings.variant(edit.group));
+            }
+            try {
+                List<Edit> list = byGroup.get(edit.group);
+                if (list == null) byGroup.put(edit.group, list = new ArrayList<>());
+                list.add(PatchSettings.customize(edit, variants.get(edit.group)));
+            } catch (Throwable ex) {
+                // One feature's bad settings must not turn off the others.
+                Utils.logException("Runtime bundle group " + edit.group + " skipped", ex);
+                failed.add(edit.group);
+                variants.remove(edit.group);
+                byGroup.remove(edit.group);
             }
         }
+        Set<String> enabled = new TreeSet<>(byGroup.keySet());
+        List<Edit> edits = new ArrayList<>();
+        for (List<Edit> list : byGroup.values()) edits.addAll(list);
+        variants.keySet().retainAll(enabled);
         Context context = Utils.getContext();
         if (context == null) return null;
         File dir = new File(context.getNoBackupFilesDir(), DIR_NAME);
@@ -203,9 +241,9 @@ public final class RuntimeBundle {
 
         PackageInfo info = context.getPackageManager().getPackageInfo(context.getPackageName(), 0);
         long versionCode = Build.VERSION.SDK_INT >= 28 ? info.getLongVersionCode() : info.versionCode;
-        String key = sha1Hex((getSpec() + "\n" + enabled + "\n" + bytesToHex(footer) + "\n" + length
-                + "\n" + versionCode + "\n" + info.lastUpdateTime).getBytes(StandardCharsets.UTF_8))
-                .substring(0, 16);
+        String key = sha1Hex((getSpec() + "\n" + enabled + "\n" + variants
+                + "\n" + bytesToHex(footer) + "\n" + length + "\n" + versionCode + "\n"
+                + info.lastUpdateTime).getBytes(StandardCharsets.UTF_8)).substring(0, 16);
 
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("Cannot create " + dir);
         File target = new File(dir, FILE_PREFIX + key + FILE_SUFFIX);
@@ -221,7 +259,10 @@ public final class RuntimeBundle {
         deleteStale(dir, target);
 
         activeGroups = Collections.unmodifiableList(new ArrayList<>(enabled));
-        Utils.logInfo("Loading patched bundle with " + enabled);
+        for (Map.Entry<String, String> entry : variants.entrySet()) {
+            PatchSettings.markActive(entry.getKey(), entry.getValue());
+        }
+        Utils.logInfo("Loading patched bundle with " + enabled + " " + variants);
         return target.getAbsolutePath();
     }
 

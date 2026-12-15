@@ -34,6 +34,7 @@ import android.widget.Switch;
 import android.widget.TextView;
 
 import java.lang.ref.WeakReference;
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -130,7 +131,10 @@ final class PatchSettingsScreen {
         final Typeface regular;
         final Typeface bold;
         final Map<String, Boolean> initialValues = new LinkedHashMap<>();
-        final Map<String, TextView> pendingNotes = new LinkedHashMap<>();
+        /** Re-run after any change, so rows that depend on other settings stay current. */
+        final List<Runnable> refreshers = new ArrayList<>();
+        List<String> initialTabOrder;
+        LinearLayout tabOrderRows;
         View content;
         boolean closing;
 
@@ -230,7 +234,17 @@ final class PatchSettingsScreen {
             for (Map.Entry<String, Boolean> entry : initialValues.entrySet()) {
                 if (PatchSettings.isEnabled(entry.getKey()) != entry.getValue()) return true;
             }
-            return false;
+            return initialTabOrder != null && !initialTabOrder.equals(TabOrder.get());
+        }
+
+        private void refreshAll() {
+            for (Runnable refresher : refreshers) {
+                try {
+                    refresher.run();
+                } catch (Throwable ex) {
+                    Utils.logException("Patch settings refresh failure", ex);
+                }
+            }
         }
 
         private void showRestartPrompt() {
@@ -347,6 +361,11 @@ final class PatchSettingsScreen {
                 features.addView(note("패치된 화면을 준비하지 못해 원래 화면으로 실행 중입니다."));
             }
 
+            // Bottom tab order.
+            if (groups.contains(TabOrder.GROUP)) {
+                buildTabOrderSection(section(list, "하단 탭 순서"), groups);
+            }
+
             // Patch information.
             LinearLayout info = section(list, "패치 정보");
             info.addView(valueRow("패치 버전", BuildConfig.PATCHES_VERSION));
@@ -382,8 +401,8 @@ final class PatchSettingsScreen {
         }
 
         private View toggleRow(PatchSettings.Toggle toggle, boolean activeNow) {
-            boolean value = PatchSettings.isEnabled(toggle.key);
-            initialValues.put(toggle.key, value);
+            boolean value = PatchSettings.isSwitchOn(toggle.key);
+            initialValues.put(toggle.key, PatchSettings.isEnabled(toggle.key));
 
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
@@ -403,8 +422,25 @@ final class PatchSettingsScreen {
             TextView pending = text("앱을 다시 시작하면 적용됩니다.", 13, PURPLE, regular);
             pending.setPadding(0, dp(4), 0, 0);
             texts.addView(pending);
-            pendingNotes.put(toggle.key, pending);
-            updatePending(toggle.key, value, activeNow);
+            PatchSettings.Toggle required = toggle.requires == null
+                    ? null : PatchSettings.findToggle(toggle.requires);
+            TextView blocked = required == null ? null
+                    : text("'" + required.title + "'가 꺼져 있어 적용되지 않습니다.", 13, palette.textTertiary, regular);
+            if (blocked != null) {
+                blocked.setPadding(0, dp(4), 0, 0);
+                texts.addView(blocked);
+            }
+            Runnable refresh = () -> {
+                boolean effective = PatchSettings.isEnabled(toggle.key);
+                pending.setVisibility(effective != activeNow ? View.VISIBLE : View.GONE);
+                if (blocked != null) {
+                    boolean requirementOff = !PatchSettings.isEnabled(toggle.requires);
+                    blocked.setVisibility(requirementOff ? View.VISIBLE : View.GONE);
+                    title.setAlpha(requirementOff ? 0.5f : 1f);
+                }
+            };
+            refresh.run();
+            refreshers.add(refresh);
             row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
             Switch toggleSwitch = new Switch(activity);
@@ -419,19 +455,120 @@ final class PatchSettingsScreen {
             toggleSwitch.setOnCheckedChangeListener((button, checked) -> {
                 try {
                     PatchSettings.setEnabled(toggle.key, checked);
-                    updatePending(toggle.key, checked, activeNow);
                     Utils.logInfo("Patch setting " + toggle.key + " = " + checked);
                 } catch (Throwable ex) {
                     Utils.logException("Failed to save patch setting", ex);
                 }
+                refreshAll();
             });
             row.setOnClickListener(v -> toggleSwitch.toggle());
             return row;
         }
 
-        private void updatePending(String key, boolean value, boolean activeNow) {
-            TextView note = pendingNotes.get(key);
-            if (note != null) note.setVisibility(value != activeNow ? View.VISIBLE : View.GONE);
+        // ---- tab order ----
+
+        private void buildTabOrderSection(LinearLayout body, Set<String> groups) {
+            initialTabOrder = TabOrder.get();
+            tabOrderRows = new LinearLayout(activity);
+            tabOrderRows.setOrientation(LinearLayout.VERTICAL);
+            body.addView(tabOrderRows);
+
+            TextView pending = text("앱을 다시 시작하면 적용됩니다.", 13, PURPLE, regular);
+            pending.setPadding(dp(16), 0, dp(16), dp(12));
+            body.addView(pending);
+
+            body.addView(linkRow("이전 버전 순서로 (홈·태그검색·스토어·보관함·MY)", () -> saveTabOrder(TabOrder.DEFAULT)));
+            body.addView(linkRow("라프텔 원래 순서로 되돌리기", () -> saveTabOrder(TabOrder.ORIGINAL)));
+
+            List<String> active = TabOrder.getActiveOrder();
+            Runnable refresh = () -> {
+                renderTabOrderRows(groups);
+                pending.setVisibility(TabOrder.get().equals(active) ? View.GONE : View.VISIBLE);
+            };
+            refresh.run();
+            refreshers.add(refresh);
+        }
+
+        private void renderTabOrderRows(Set<String> groups) {
+            tabOrderRows.removeAllViews();
+            List<String> order = TabOrder.get();
+            for (int i = 0; i < order.size(); i++) {
+                final int index = i;
+                String key = order.get(i);
+
+                LinearLayout row = new LinearLayout(activity);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                row.setPadding(dp(16), dp(6), dp(8), dp(6));
+                row.setMinimumHeight(dp(52));
+
+                TextView position = text(String.valueOf(i + 1), 15, palette.textTertiary, bold);
+                row.addView(position, new LinearLayout.LayoutParams(dp(24), ViewGroup.LayoutParams.WRAP_CONTENT));
+                TextView label = text(tabLabel(key, groups), 16, palette.text, regular);
+                row.addView(label, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+                row.addView(moveButton(true, index > 0, tabLabel(key, groups) + " 위로",
+                        () -> moveTab(index, index - 1)));
+                row.addView(moveButton(false, index < order.size() - 1, tabLabel(key, groups) + " 아래로",
+                        () -> moveTab(index, index + 1)));
+                tabOrderRows.addView(row);
+            }
+        }
+
+        private View moveButton(boolean up, boolean enabled, String description, Runnable action) {
+            Arrow arrow = new Arrow(activity, palette.text, up);
+            arrow.setContentDescription(description);
+            arrow.setEnabled(enabled);
+            arrow.setAlpha(enabled ? 1f : 0.25f);
+            if (enabled) {
+                arrow.setBackground(ripple(true));
+                arrow.setOnClickListener(v -> action.run());
+            }
+            arrow.setLayoutParams(new LinearLayout.LayoutParams(dp(44), dp(44)));
+            return arrow;
+        }
+
+        private void moveTab(int from, int to) {
+            List<String> order = new ArrayList<>(TabOrder.get());
+            String key = order.remove(from);
+            order.add(to, key);
+            saveTabOrder(order);
+        }
+
+        private void saveTabOrder(List<String> order) {
+            try {
+                TabOrder.set(order);
+                Utils.logInfo("Tab order = " + TabOrder.format(order));
+            } catch (Throwable ex) {
+                Utils.logException("Failed to save tab order", ex);
+            }
+            refreshAll();
+        }
+
+        /** Tab name as the bottom bar will show it with the current switches. */
+        private String tabLabel(String key, Set<String> groups) {
+            switch (key) {
+                case "home":
+                    return "홈";
+                case "store":
+                    return "스토어";
+                case "tagsearch":
+                    return "태그검색";
+                case "my":
+                    return "MY";
+                case "loop":
+                    if (groups.contains(PatchSettings.LIBRARY_TAB)
+                            && PatchSettings.isEnabled(PatchSettings.LIBRARY_TAB)) {
+                        return "보관함";
+                    }
+                    if (groups.contains(PatchSettings.HIDE_LOOP)
+                            && PatchSettings.isEnabled(PatchSettings.HIDE_LOOP)) {
+                        return "루프 (숨김)";
+                    }
+                    return "루프";
+                default:
+                    return key;
+            }
         }
 
         private void styleSwitch(Switch toggleSwitch) {
@@ -591,6 +728,40 @@ final class PatchSettingsScreen {
                 path.lineTo(cx - half, cy);
                 path.lineTo(cx + half, cy + size);
             }
+            canvas.drawPath(path, paint);
+        }
+    }
+
+    /** "^" or "v" chevron for the tab order buttons. */
+    private static final class Arrow extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private final Path path = new Path();
+        private final boolean up;
+
+        Arrow(Context context, int color, boolean up) {
+            super(context);
+            this.up = up;
+            paint.setColor(color);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeJoin(Paint.Join.ROUND);
+            paint.setStrokeWidth(TypedValue.applyDimension(TypedValue.COMPLEX_UNIT_DIP, 1.8f,
+                    context.getResources().getDisplayMetrics()));
+        }
+
+        @Override
+        protected void onDraw(Canvas canvas) {
+            super.onDraw(canvas);
+            float w = getWidth();
+            float h = getHeight();
+            float size = Math.min(w, h) * 0.14f;
+            float cx = w / 2f;
+            float cy = h / 2f;
+            float dy = up ? size / 2f : -size / 2f;
+            path.reset();
+            path.moveTo(cx - size * 1.6f, cy + dy);
+            path.lineTo(cx, cy - dy);
+            path.lineTo(cx + size * 1.6f, cy + dy);
             canvas.drawPath(path, paint);
         }
     }

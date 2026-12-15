@@ -9,6 +9,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.shared.ActivityTracker;
 import app.laftel.extension.shared.Utils;
 
@@ -29,18 +30,25 @@ public final class PatchSettings {
     private static final String PREFS_NAME = "laftel_patches";
     private static final String TOGGLE_PREFIX = "toggle.";
 
+    /** Toggle keys (runtime bundle groups) of the Hide Loop and Library tab patches. */
+    public static final String HIDE_LOOP = "hide_loop";
+    public static final String LIBRARY_TAB = "library_tab";
+
     /** A feature that a patch applies at runtime and that the user can switch on or off. */
     public static final class Toggle {
         public final String key;
         public final String title;
         public final String summary;
         public final boolean defaultValue;
+        /** Key of a toggle that must also be on for this one to take effect, or null. */
+        public final String requires;
 
-        Toggle(String key, String title, String summary, boolean defaultValue) {
+        Toggle(String key, String title, String summary, boolean defaultValue, String requires) {
             this.key = key;
             this.title = title;
             this.summary = summary;
             this.defaultValue = defaultValue;
+            this.requires = requires;
         }
     }
 
@@ -50,10 +58,11 @@ public final class PatchSettings {
      */
     private static final List<Toggle> KNOWN_TOGGLES = Collections.unmodifiableList(Arrays.asList(
             new Toggle(
-                    "hide_loop",
+                    HIDE_LOOP,
                     "루프 숨기기",
                     "하단 탭, 홈·검색 화면, 내 보관함, 작품 상세에서 루프를 숨기고 루프 링크를 열지 않습니다. 신작톡 클립은 그대로 둡니다.",
-                    true
+                    true,
+                    null
             )
     ));
 
@@ -120,11 +129,43 @@ public final class PatchSettings {
         return null;
     }
 
+    /**
+     * Whether the edits of runtime bundle group {@code key} are applied: the toggle is on and so is
+     * the toggle it requires. The tab order group is on while the saved order is not the original.
+     */
     public static boolean isEnabled(String key) {
+        if (TabOrder.GROUP.equals(key)) return TabOrder.isCustom();
+        if (!isSwitchOn(key)) return false;
+        Toggle toggle = findToggle(key);
+        return toggle == null || toggle.requires == null || isEnabled(toggle.requires);
+    }
+
+    /** The stored switch value, without the toggle it requires. */
+    static boolean isSwitchOn(String key) {
         Toggle toggle = findToggle(key);
         boolean defaultValue = toggle == null || toggle.defaultValue;
         SharedPreferences prefs = prefs();
         return prefs == null ? defaultValue : prefs.getBoolean(TOGGLE_PREFIX + key, defaultValue);
+    }
+
+    /**
+     * Settings of an enabled group besides its on/off state that change its bytes (the tab order).
+     * RuntimeBundle reads it once per start and passes it to {@link #customize} and
+     * {@link #markActive}; it is also part of the patched bundle's cache key.
+     */
+    public static String variant(String group) {
+        return TabOrder.GROUP.equals(group) ? TabOrder.variantKey() : "";
+    }
+
+    /** Returns the edit to apply for {@code variant} (see {@link #variant}). */
+    public static RuntimeBundle.Edit customize(RuntimeBundle.Edit edit, String variant) {
+        if (TabOrder.GROUP.equals(edit.group)) return TabOrder.apply(edit, variant);
+        return edit;
+    }
+
+    /** Called by RuntimeBundle when a patched bundle with this group is going to load. */
+    public static void markActive(String group, String variant) {
+        if (TabOrder.GROUP.equals(group)) TabOrder.markActive(variant);
     }
 
     static void setEnabled(String key, boolean enabled) {

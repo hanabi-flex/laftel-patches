@@ -12,7 +12,13 @@ private const val EXTENSION_CLASS = "Lapp/laftel/extension/bundle/RuntimeBundle;
 /** Source URL the embedded bundle runs under. JS resolves bundled images relative to it. */
 private const val EMBEDDED_SOURCE_URL = "assets://index.android.bundle"
 
-private class RuntimeEdit(val group: String, val offset: Int, val original: ByteArray, val replacement: ByteArray)
+private class RuntimeEdit(
+    val group: String,
+    val offset: Int,
+    val original: ByteArray,
+    val replacement: ByteArray,
+    val params: String?,
+)
 
 /** Filled by dependent patches during execute, written into the extension in finalize. */
 private val runtimeEdits = mutableListOf<RuntimeEdit>()
@@ -23,15 +29,26 @@ private val runtimeEdits = mutableListOf<RuntimeEdit>()
  *
  * Call from the execute block of a patch that depends on [runtimeBundlePatch]. Every pattern must
  * occur exactly once in the bundle; the offset is found here and stored in the APK.
+ *
+ * [params] is passed to the extension with every edit of this call. The extension may use it to
+ * change the replacement bytes at start-up (for example the tab order); the default replacement
+ * is the one given here.
  */
-internal fun registerRuntimeBundleEdits(group: String, patterns: Collection<Pair<String, String>>) {
+internal fun registerRuntimeBundleEdits(
+    group: String,
+    patterns: Collection<Pair<String, String>>,
+    params: String? = null,
+) {
     if (group.isEmpty() || group.contains('|') || group.contains('\n')) {
         throw PatchException("Invalid runtime bundle group: $group")
+    }
+    if (params != null && (params.isEmpty() || params.contains('|') || params.contains('\n'))) {
+        throw PatchException("Invalid runtime bundle params for $group: $params")
     }
     val bundle = readHermesBundle()
     val offsets = requireUniquePatterns(bundle, patterns, "Runtime bundle group $group")
     patterns.forEachIndexed { index, (pattern, replacement) ->
-        val edit = RuntimeEdit(group, offsets[index], hexBytes(pattern), hexBytes(replacement))
+        val edit = RuntimeEdit(group, offsets[index], hexBytes(pattern), hexBytes(replacement), params)
         val overlap = runtimeEdits.firstOrNull {
             edit.offset < it.offset + it.original.size && it.offset < edit.offset + edit.original.size
         }
@@ -81,7 +98,8 @@ internal val runtimeBundlePatch = patch {
     finalize {
         if (runtimeEdits.isEmpty()) return@finalize
         val spec = runtimeEdits.joinToString(SMALI_NEWLINE) {
-            "${it.group}|${it.offset}|${it.original.toHex()}|${it.replacement.toHex()}"
+            val line = "${it.group}|${it.offset}|${it.original.toHex()}|${it.replacement.toHex()}"
+            if (it.params == null) line else "$line|${it.params}"
         }
         RuntimeBundleSpecStubFingerprint.method.returnEarly(spec)
     }
