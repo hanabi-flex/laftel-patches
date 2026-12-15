@@ -65,18 +65,40 @@
 - Temurin MSI 기본 설정은 PATH 만 추가하고 `JAVA_HOME`은 설정하지 않습니다. 스크립트는 `JAVA_HOME` → PATH → Android Studio `jbr` → `C:\Program Files\{Eclipse Adoptium,Microsoft,Zulu,Java}\jdk-*` 순으로 찾고, Gradle/jadx/sdkmanager 에는 찾은 JDK 를 자식 프로세스의 `JAVA_HOME`으로만 넘깁니다.
 - 도구 해시는 `tools\tools.lock.json`에 고정됩니다. 처음 받은 값을 기록(TOFU)하고 이후 검증합니다. 기록이 바뀌면 lock 파일을 커밋합니다.
 
-### 1.3 Git 저장소 (Git 설치 후 1회)
+### 1.3 Git 저장소와 GitHub
 
-이 폴더는 템플릿 zip 복사본이므로 `git init` 후 다음을 반드시 합니다.
+저장소는 2026-12-15에 만들었습니다. 원격은 https://github.com/hanabi-flex/laftel-patches (Private), 작업 브랜치는 `dev`입니다. 규칙은 [AGENTS.md §7.1](../AGENTS.md)에 있습니다.
+
+**새 PC에서 클론할 때**
 
 ```powershell
-git config --global core.longpaths true
+winget install --id GitHub.cli -e      # 없을 때만. 전역 설치이므로 사용자 확인 후 (UAC)
+& "C:\Program Files\GitHub CLI\gh.exe" auth login --hostname github.com --git-protocol https --web
+& "C:\Program Files\GitHub CLI\gh.exe" auth setup-git
+git clone -b dev https://github.com/hanabi-flex/laftel-patches.git
+cd laftel-patches
+git config core.longpaths true          # 저장소 로컬
+git config user.name  "<이름>"           # 저장소 로컬. 사용자에게 받은 GitHub noreply 주소
+git config user.email "<id+name@users.noreply.github.com>"
+```
+
+- 로그인은 사용자가 직접 합니다. 에이전트는 명령을 백그라운드로 실행하고, 출력된 일회용 코드와 `https://github.com/login/device`를 사용자에게 전달합니다.
+- `.github/workflows/`를 바꾼 커밋을 push하려면 `workflow` 범위가 필요합니다: `gh auth refresh -h github.com -s workflow`.
+- 그다음 §1.2(`setup-tools.ps1`)로 도구를 받습니다. `apks/`에 `.apks`를 두고 `prepare-apk.ps1`을 실행합니다.
+
+**처음 `git init`할 때 했던 것 (기록용, 다시 할 필요 없음)**
+
+```powershell
+git init -b dev
+git config core.longpaths true
+git add -A
 git add -f gradle.properties          # .gitignore 에 걸려 있지만 version= 때문에 필수
 git add --chmod=+x gradlew            # Linux CI 실행 권한 (확인: git ls-files -s gradlew -> 100755)
 ```
 
 - `gradlew`는 LF 를 유지합니다 (`.gitattributes`: `/gradlew text eol=lf`, `*.bat eol=crlf`). Windows 에서는 항상 `.\gradlew.bat`을 씁니다.
-- `apks/`, `work/`, `tools/*`(README/lock 제외), `*.keystore`, `local.properties`, `morphe-signing.key`는 커밋하지 않습니다.
+- `apks/`, `work/`, `tools/*`(README/lock 제외), `*.keystore`, `*.p12`가 든 `work/emu/`, `local.properties`, `morphe-signing.key`, `.kotlin/`, `.claude/settings.local.json`, `.claude/sessions/`는 커밋하지 않습니다. 모두 `.gitignore`에 들어 있습니다.
+- GitHub Actions는 저장소 설정에서 꺼 두었습니다. 릴리스를 시작할 때 사용자가 Settings → Actions에서 켭니다. 템플릿의 "Allow GitHub Actions to create and approve pull requests" 설정도 그때 함께 합니다 ([template-README](reference/template-README.md)).
 
 ### 1.4 기기 준비
 

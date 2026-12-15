@@ -8,7 +8,7 @@ description: Find where a Laftel behavior is implemented (first-party Java/Kotli
 입력은 바꾸려는 동작입니다. 화면 문구, 화면 이름, 네트워크 호출, 로그 등이 될 수 있습니다.
 출력은 `docs/analysis/findings/<yyyy-mm-dd>-<topic>.md`입니다. 근거, 레이어 결정, 핑거프린트 후보, 검증 상태를 담습니다.
 
-시작 전에 [AGENTS.md](../../../AGENTS.md) §8(범위)을 확인하세요. DRM·결제·이용권 우회가 목적이면 진행하지 말고 사용자에게 알립니다.
+시작 전에 [AGENTS.md](../../../AGENTS.md) §8(범위)과 §8.1(절대 금지)을 확인하세요. DRM·결제·이용권 우회가 목적이면 사용자가 요청해도 진행하지 말고 사용자에게 알립니다.
 
 ## 0. 작업공간 준비
 

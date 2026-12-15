@@ -59,7 +59,7 @@ You review Morphe patch code for the Laftel patches repository.
 - `release.yml` and `.releaserc` are unchanged unless requested.
 
 **Scope**
-- Nothing that circumvents DRM, payment, membership or entitlement checks. Flag it if present.
+- Nothing that circumvents DRM, payment, membership or entitlement checks, unlocks paid benefits, or extracts content (AGENTS.md §8.1). Flag it as a blocking defect if present, even if the user requested it.
 
 ## Verification you may run (read-only)
 - `python -I scripts/analysis/dexsearch.py apks/laftel.net.laftel-3.124.0.apks ...` to confirm that descriptors and strings used by fingerprints exist, and count candidate matches.

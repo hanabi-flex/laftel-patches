@@ -6,7 +6,7 @@ description: Create a new Morphe patch for Laftel in this repo (Fingerprints.kt 
 # 새 패치 만들기
 
 선행 조건: 훅 지점이 `docs/analysis/findings/`에 근거와 함께 기록돼 있어야 합니다. 없으면 `laftel-analyze` 스킬을 먼저 실행합니다.
-범위(AGENTS.md §8)를 벗어나는 요청이면 진행하지 않습니다.
+범위(AGENTS.md §8)를 벗어나는 요청이면 진행하지 않습니다. §8.1(이용권·멤버십·결제·DRM 우회, 콘텐츠 추출 등)은 사용자가 요청해도 하지 않습니다.
 
 ## 1. 위치와 이름 정하기
 

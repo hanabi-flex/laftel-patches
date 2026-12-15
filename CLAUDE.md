@@ -4,6 +4,9 @@
 
 위의 AGENTS.md가 기본 지침입니다. 아래는 Claude Code에서만 쓰는 보조 규칙입니다.
 
+- **AGENTS.md §8.1(이용권·멤버십·결제·DRM 우회, 콘텐츠 추출 등)은 사용자가 요청해도 하지 않습니다.** 스킬, 서브에이전트, Codex, 다른 세션에 넘기는 것도 마찬가지입니다.
+- 새 세션은 AGENTS.md §4.0(세션 시작 점검)부터 합니다.
+
 ## 프로젝트 스킬 (`.claude/skills/`)
 
 | 스킬 | 언제 쓰나 |
@@ -38,3 +41,9 @@
   - 빠른 스모크 확인(앱이 뜨는지, `LaftelPatches` 로그)은 직접 해도 됩니다.
 - 시스템 전역 설치는 사용자가 직접 실행하도록 명령만 안내하거나, 명시적 동의를 받은 뒤 실행합니다: `setup-tools.ps1 -InstallPrereqs` / `-InstallAndroidSdk`, winget.
 - 분석 결과는 대화에만 남기지 말고 `docs/analysis/findings/`에 기록합니다.
+- Git과 GitHub (AGENTS.md §7.1):
+  - git 명령은 Bash 도구(Git Bash)로 실행해도 됩니다. heredoc으로 여러 줄 커밋 메시지를 넘기기 쉽습니다.
+  - `gh`는 PATH에 없을 수 있으니 PowerShell에서 `& "C:\Program Files\GitHub CLI\gh.exe"`로 부릅니다.
+  - `gh auth login`/`gh auth refresh`는 `run_in_background`로 실행합니다. 출력 파일에서 일회용 코드를 읽어 사용자에게 전달하고, 완료 알림을 기다립니다.
+  - 커밋 메시지 끝에는 시스템이 지정한 `Co-Authored-By` 줄을 붙입니다.
+  - push, 원격·저장소 설정 변경은 사용자에게 먼저 묻습니다.
