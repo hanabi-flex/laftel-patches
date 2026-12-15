@@ -4,6 +4,7 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
+import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
@@ -14,6 +15,8 @@ import android.view.MotionEvent;
 import android.view.View;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+
+import java.util.Locale;
 
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
@@ -27,6 +30,10 @@ import app.laftel.extension.shared.Utils;
  * frame rate of the stream is not readable without obfuscated Media3 calls. The step starts from
  * the playback position, not from the timestamp of the frame on screen, so it is usually one
  * frame but may now and then show the same or skip one.
+ *
+ * After the buttons an optional readout shows the playback position with milliseconds
+ * ({@code 05:27.720}) or with the frame within the second at 24 fps ({@code 05:27 · 17f},
+ * 0f to 23f). It reads the position about 20 times a second while the buttons are shown.
  */
 @SuppressWarnings("unused")
 public final class SeekButtons {
@@ -35,6 +42,14 @@ public final class SeekButtons {
     public static final String PATCH_NAME = "Seek buttons";
 
     private static final String PREF = "player.seek_buttons";
+    private static final String PREF_READOUT = "player.seek_readout";
+
+    /** Position readout after the buttons. */
+    public static final int READOUT_OFF = 0;
+    public static final int READOUT_MS = 1;
+    public static final int READOUT_FRAME = 2;
+
+    private static final long READOUT_INTERVAL_MS = 50;
 
     static final double SECOND_MS = 1000;
     static final double FRAME_MS = 1000.0 / 24.0;
@@ -83,12 +98,120 @@ public final class SeekButtons {
         return true;
     }
 
+    /** The position readout setting. Milliseconds by default. */
+    public static int getReadout() {
+        SharedPreferences prefs = PatchSettings.prefs();
+        int value = prefs == null ? READOUT_MS : prefs.getInt(PREF_READOUT, READOUT_MS);
+        return value == READOUT_OFF || value == READOUT_FRAME ? value : READOUT_MS;
+    }
+
+    /** Saves the readout setting and updates open players right away. */
+    public static boolean setReadout(int value) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        int previous = getReadout();
+        if (!prefs.edit().putInt(PREF_READOUT, value).commit()) {
+            prefs.edit().putInt(PREF_READOUT, previous).apply();
+            return false;
+        }
+        PlayerOverlay.refreshAll();
+        return true;
+    }
+
+    public static String describeReadout(int value) {
+        switch (value) {
+            case READOUT_OFF:
+                return "끄기";
+            case READOUT_FRAME:
+                return "프레임";
+            default:
+                return "밀리초";
+        }
+    }
+
+    /** What the buttons row is built from; the overlay rebuilds the row when this changes. */
+    static int layoutKey() {
+        return isOn() ? 1 + getReadout() : 0;
+    }
+
     static void addButtons(LinearLayout row, PlayerSupplier supplier) {
         Context context = row.getContext();
-        row.addView(button(context, "-1초", "1초 뒤로", supplier, -SECOND_MS, REPEAT_SECOND_MS));
-        row.addView(button(context, "-1프레임", "1프레임 뒤로", supplier, -FRAME_MS, REPEAT_FRAME_MS));
-        row.addView(button(context, "+1프레임", "1프레임 앞으로", supplier, FRAME_MS, REPEAT_FRAME_MS));
-        row.addView(button(context, "+1초", "1초 앞으로", supplier, SECOND_MS, REPEAT_SECOND_MS));
+        row.addView(button(context, "-1s", "1초 뒤로", supplier, -SECOND_MS, REPEAT_SECOND_MS));
+        row.addView(button(context, "-1f", "1프레임 뒤로", supplier, -FRAME_MS, REPEAT_FRAME_MS));
+        row.addView(button(context, "+1f", "1프레임 앞으로", supplier, FRAME_MS, REPEAT_FRAME_MS));
+        row.addView(button(context, "+1s", "1초 앞으로", supplier, SECOND_MS, REPEAT_SECOND_MS));
+        int readout = getReadout();
+        if (readout != READOUT_OFF) row.addView(readout(context, supplier, readout));
+    }
+
+    /** The position readout. Its width is fixed so a changing value does not relayout the window. */
+    private static View readout(Context context, PlayerSupplier supplier, int mode) {
+        float density = context.getResources().getDisplayMetrics().density;
+        TextView view = new TextView(context);
+        view.setTextColor(0xFFFFFFFF);
+        view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        view.setFontFeatureSettings("tnum");
+        view.setShadowLayer(4 * density, 0, 0, 0x99000000);
+        view.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        view.setSingleLine(true);
+        int horizontal = Math.round(10 * density);
+        view.setPadding(horizontal, 0, horizontal, 0);
+        Paint paint = view.getPaint();
+        float widest = paint.measureText(format(mode, 9L * 3600_000 + 59 * 60_000 + 59_000 + 999));
+        view.setLayoutParams(new LinearLayout.LayoutParams(
+                (int) Math.ceil(widest) + 2 * horizontal, Math.round(40 * density)));
+        view.setText(format(mode, -1));
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        Runnable tick = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (view.isShown()) {
+                        PlayerAccess player = supplier.get();
+                        long position = -1;
+                        if (player != null && player.patch_getDurationMs() > 0) {
+                            position = player.patch_getPositionMs();
+                        }
+                        String text = format(mode, position);
+                        if (!text.contentEquals(view.getText())) view.setText(text);
+                    }
+                } catch (Throwable ex) {
+                    Utils.logException("Seek readout failure", ex);
+                    return;
+                }
+                handler.postDelayed(this, READOUT_INTERVAL_MS);
+            }
+        };
+        view.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                handler.removeCallbacks(tick);
+                handler.post(tick);
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                handler.removeCallbacks(tick);
+            }
+        });
+        return view;
+    }
+
+    /** {@code 05:27.720} or {@code 05:27 · 17f}; hours only when there are any. Unknown: dashes. */
+    static String format(int mode, long positionMs) {
+        if (positionMs < 0) return mode == READOUT_FRAME ? "--:-- · --f" : "--:--.---";
+        long seconds = positionMs / 1000;
+        long hours = seconds / 3600;
+        String time = hours > 0
+                ? String.format(Locale.US, "%d:%02d:%02d", hours, (seconds / 60) % 60, seconds % 60)
+                : String.format(Locale.US, "%02d:%02d", seconds / 60, seconds % 60);
+        long withinSecond = positionMs % 1000;
+        if (mode == READOUT_FRAME) {
+            return time + String.format(Locale.US, " · %02df", (long) (withinSecond / FRAME_MS));
+        }
+        return time + String.format(Locale.US, ".%03d", withinSecond);
     }
 
     @SuppressLint("ClickableViewAccessibility")

@@ -159,8 +159,8 @@ public final class PlayerOverlay {
         private WeakReference<View> activePlayer = new WeakReference<>(null);
         private WeakReference<View> anchor = new WeakReference<>(null);
         private boolean loggedShown;
-        /** Whether the buttons were built with the seek buttons setting on. */
-        private boolean builtSeekButtons;
+        /** The seek buttons settings the row was built with ({@link SeekButtons#layoutKey}). */
+        private int builtLayout;
         private boolean loggedNoAnchor;
         private boolean loggedNoRoom;
 
@@ -218,8 +218,8 @@ public final class PlayerOverlay {
 
         private void buildButtons() {
             bottomLeft.removeAllViews();
-            builtSeekButtons = SeekButtons.isOn();
-            if (builtSeekButtons) {
+            builtLayout = SeekButtons.layoutKey();
+            if (builtLayout != 0) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer);
             }
         }
@@ -265,7 +265,7 @@ public final class PlayerOverlay {
                     return;
                 }
                 // The setting may have changed while no player was on screen.
-                if (SeekButtons.isOn() != builtSeekButtons) buildButtons();
+                if (SeekButtons.layoutKey() != builtLayout) buildButtons();
                 View player = null;
                 View found = null;
                 if (bottomLeft.getChildCount() > 0 && !isInPictureInPicture()) {

@@ -399,9 +399,10 @@ final class PatchSettingsScreen {
             if (SeekButtons.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
                 player.addView(instantSwitchRow("초·프레임 이동 버튼",
-                        "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초, 1프레임 앞뒤로 이동하는 버튼을 둡니다. "
+                        "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초(s), 1프레임(f) 앞뒤로 이동하는 버튼을 둡니다. "
                                 + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
                         SeekButtons.isOn(), SeekButtons::setOn));
+                player.addView(readoutRow());
             }
 
             // Patch information.
@@ -819,6 +820,80 @@ final class PatchSettingsScreen {
 
         private void showSaveFailed() {
             Toast.makeText(activity, "설정을 저장하지 못했습니다.", Toast.LENGTH_SHORT).show();
+        }
+
+        private View readoutRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("재생 위치 표시", 16, palette.text, regular));
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            texts.addView(summary);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            row.addView(value);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> {
+                int current = SeekButtons.getReadout();
+                value.setText(SeekButtons.describeReadout(current));
+                summary.setText(readoutSummary(current));
+            };
+            refresh.run();
+            refreshers.add(refresh);
+            row.setOnClickListener(v -> showReadoutDialog());
+            return row;
+        }
+
+        private String readoutSummary(int value) {
+            switch (value) {
+                case SeekButtons.READOUT_OFF:
+                    return "이동 버튼 옆에 재생 위치를 표시하지 않습니다.";
+                case SeekButtons.READOUT_FRAME:
+                    return "이동 버튼 옆에 재생 위치와 그 초 안의 프레임 번호를 표시합니다. 예: 05:27 · 17f (24fps 기준, 0f~23f)";
+                default:
+                    return "이동 버튼 옆에 재생 위치를 밀리초까지 표시합니다. 예: 05:27.720";
+            }
+        }
+
+        private void showReadoutDialog() {
+            int[] values = {SeekButtons.READOUT_MS, SeekButtons.READOUT_FRAME, SeekButtons.READOUT_OFF};
+            String[] labels = new String[values.length];
+            int current = SeekButtons.getReadout();
+            int checkedItem = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = SeekButtons.describeReadout(values[i]) + (i == 0 ? " (기본)" : "");
+                if (values[i] == current) checkedItem = i;
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("재생 위치 표시")
+                    .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = SeekButtons.setReadout(values[which]);
+                            Utils.logInfo("Seek readout = " + values[which] + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save seek readout", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
         }
 
         private View boostRow() {
