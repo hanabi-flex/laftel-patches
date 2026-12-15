@@ -26,9 +26,9 @@ import app.laftel.extension.shared.Utils;
  *
  * The controls are React Native views (Hermes JS); a same-length bundle edit cannot add buttons.
  * Instead a transparent layer is added on top of the activity's content view, and its buttons
- * follow the JS controller. A left row (seek buttons) sits before the controller's "에피소드" button
- * and a right row (long press switch, quality, speed) between its last button and the full screen
- * button:
+ * follow the JS controller. A left row (seek buttons) sits before the controller's "에피소드" button,
+ * a right row (long press switch, quality, speed) between its last button and the full screen
+ * button, and a top row (subtitle) left of the top bar's icons (lock, ⋮; also cast when shown):
  * <ul>
  *   <li>Shown only while the player fills a landscape window (full screen) and the episode
  *       controller's bottom row ("에피소드" and "다음 화" buttons side by side) is on screen. The
@@ -100,7 +100,10 @@ public final class PlayerOverlay {
 
     private static void install(View player) {
         try {
-            if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable() && !MenuButtons.isAvailable()) return;
+            if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable() && !MenuButtons.isAvailable()
+                    && !SubtitleButton.isAvailable()) {
+                return;
+            }
             View root = player.getRootView();
             View content = root.findViewById(android.R.id.content);
             if (!(content instanceof ViewGroup)) {
@@ -116,6 +119,18 @@ public final class PlayerOverlay {
         } catch (Throwable ex) {
             Utils.logException("Player overlay: install failure", ex);
         }
+    }
+
+    /**
+     * Called when a button showed or hid itself (subtitle, quality): its row is placed again. A row
+     * whose only button was hidden is itself GONE, so its width cannot tell that the button came
+     * back (sub-3 D2: the subtitle button stayed away after a toggle until the drawer was opened).
+     */
+    static void requestUpdate(View button) {
+        button.post(() -> {
+            Host host = Host.find(button.getRootView());
+            if (host != null) host.update();
+        });
     }
 
     /** Called when a setting that changes the overlay was saved. */
@@ -158,6 +173,8 @@ public final class PlayerOverlay {
         private final LinearLayout bottomLeft;
         /** Between the controller's bottom row buttons ("모먼트") and its full screen button. */
         private final LinearLayout bottomRight;
+        /** In the top bar, ending left of its icons (lock, ⋮) and starting after the title. */
+        private final LinearLayout topRight;
 
         /** The player that the buttons act on, while they are shown. */
         private WeakReference<View> activePlayer = new WeakReference<>(null);
@@ -173,21 +190,38 @@ public final class PlayerOverlay {
         /** Player and anchor window positions and player width the cache was computed for. */
         private int lineGeometry;
         private int[] lineCache;
+        /** {@link #topBounds} cache. */
+        private long topAt;
+        private int topGeometry;
+        private int[] topCache;
+        private boolean topMissing;
+        /** A {@link #retryTop} is posted; retries left before giving up until the top bar is found. */
+        private boolean topRetryPosted;
+        private int topRetriesLeft = TOP_RETRIES;
+        private static final int TOP_RETRIES = 20;
+        private final Runnable retryTop = () -> {
+            topRetryPosted = false;
+            update();
+        };
         /** Hidden because the app's drawer is open; checked every frame until it closes. */
         private boolean hiddenForDrawer;
+        /** The last {@link #position} hid a row because it was wider than its room. */
+        private boolean tooWide;
         /**
          * Laid-out widths the rows had at the last check; a row whose width changed (label change)
          * is placed again, once per change.
          */
         private int seenLeftWidth = -1;
         private int seenRightWidth = -1;
+        private int seenTopWidth = -1;
         private boolean loggedNoAnchor;
         private boolean loggedNoRoom;
 
         /** What the rows are built from; they are rebuilt when this changes. */
         private static int layoutKey() {
             int seek = SeekButtons.isAvailable() ? SeekButtons.layoutKey() : 0;
-            return (seek * 4 + MenuButtons.layoutKey()) * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
+            int menu = MenuButtons.layoutKey() | (SubtitleButton.isShown() ? 4 : 0);
+            return (seek * 8 + menu) * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
         }
 
         /** The host whose layer is a child of the window's content view, or null. */
@@ -229,6 +263,12 @@ public final class PlayerOverlay {
             layer.addView(bottomRight, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
+            topRight = new LinearLayout(context);
+            topRight.setOrientation(LinearLayout.HORIZONTAL);
+            topRight.setGravity(Gravity.CENTER_VERTICAL);
+            layer.addView(topRight, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             buildButtons();
 
             content.addView(layer, new FrameLayout.LayoutParams(
@@ -251,6 +291,7 @@ public final class PlayerOverlay {
         private void buildButtons() {
             bottomLeft.removeAllViews();
             bottomRight.removeAllViews();
+            topRight.removeAllViews();
             builtLayout = layoutKey();
             if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer);
@@ -261,6 +302,7 @@ public final class PlayerOverlay {
                 bottomRight.addView(holdSwitch);
             }
             MenuButtons.addButtons(bottomRight, this::currentPlayer);
+            SubtitleButton.addButton(topRight, this::currentPlayer);
         }
 
         void rebuild() {
@@ -286,9 +328,12 @@ public final class PlayerOverlay {
                     View a = anchor.get();
                     int leftWidth = shownWidth(bottomLeft);
                     int rightWidth = shownWidth(bottomRight);
-                    boolean resized = leftWidth != seenLeftWidth || rightWidth != seenRightWidth;
+                    int topWidth = shownWidth(topRight);
+                    boolean resized = leftWidth != seenLeftWidth || rightWidth != seenRightWidth
+                            || topWidth != seenTopWidth;
                     seenLeftWidth = leftWidth;
                     seenRightWidth = rightWidth;
+                    seenTopWidth = topWidth;
                     if (a == null || !a.isAttachedToWindow() || AppMenu.isKnownDrawerOpen(root) || resized) {
                         update();
                     } else {
@@ -315,7 +360,8 @@ public final class PlayerOverlay {
                 if (layoutKey() != builtLayout) buildButtons();
                 View player = null;
                 View found = null;
-                if ((bottomLeft.getChildCount() > 0 || bottomRight.getChildCount() > 0) && !isInPictureInPicture()) {
+                if ((hasShownChild(bottomLeft) || hasShownChild(bottomRight) || hasShownChild(topRight))
+                        && !isInPictureInPicture()) {
                     player = fullScreenPlayer();
                     if (player != null) {
                         View cached = anchor.get();
@@ -344,7 +390,9 @@ public final class PlayerOverlay {
                     layer.bringToFront();
                 }
                 if (!position(player, found)) {
-                    if (!loggedNoRoom) {
+                    // (Not when the rows are only empty: buttons that hide themselves, such as the
+                    // subtitle button for an episode without subtitles.)
+                    if (!loggedNoRoom && tooWide) {
                         loggedNoRoom = true;
                         Utils.logDebug("Player overlay: no room beside the controller row");
                     }
@@ -363,6 +411,41 @@ public final class PlayerOverlay {
                 Utils.logException("Player overlay: update failure", ex);
                 hide();
             }
+        }
+
+        /**
+         * Looks for the top bar again in half a second. Its icons may not be there yet when the rows
+         * are placed (the controller remounts after the drawer closes), and showing or hiding the
+         * controls is a fade without a layout pass, so nothing else would place the row (sub-2 D2).
+         * Not frame-driven: the layer may be hidden meanwhile when the top row is the only one.
+         * Only while a top row button is shown, and at most {@link #TOP_RETRIES} times in a row.
+         */
+        private void scheduleTopRetry() {
+            if (topRetryPosted || topRetriesLeft <= 0) return;
+            boolean shown = false;
+            for (int i = 0; i < topRight.getChildCount(); i++) {
+                if (topRight.getChildAt(i).getVisibility() != View.GONE) shown = true;
+            }
+            if (!shown) return;
+            topRetriesLeft--;
+            topRetryPosted = true;
+            layer.postDelayed(retryTop, 500);
+        }
+
+        /**
+         * Whether the row has a button that may show. The switch hidden for lack of room counts, and
+         * so do buttons with a label update ({@link MenuButtons#refreshing}): some hide themselves
+         * for an episode (subtitle without subtitles, quality for a downloaded episode) and learn
+         * about the next episode only while the rows are being placed.
+         */
+        private boolean hasShownChild(LinearLayout row) {
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                if (child == holdSwitch || child.getTag() instanceof Runnable || child.getVisibility() != View.GONE) {
+                    return true;
+                }
+            }
+            return false;
         }
 
         private static int shownWidth(View row) {
@@ -403,12 +486,18 @@ public final class PlayerOverlay {
         }
 
         /**
-         * A shown, clickable "에피소드" button in the lower half of the player, with a clickable
-         * "다음 화" button in the same row (the episode controller's bottom row).
+         * A shown, clickable "에피소드" button in the lower half of the player, with a "다음 화" button
+         * in the same row (the episode controller's bottom row). "다음 화" is disabled (not
+         * clickable) on a title's last episode, so only its presence counts (sub-4: no buttons on
+         * the latest episode of a weekly new series).
          */
         private boolean isAnchor(View view, View player) {
-            if (!view.isAttachedToWindow() || !view.isShown() || !view.isClickable()) return false;
+            if (!view.isAttachedToWindow() || !view.isShown()) return false;
             if (!hasDescription(view, ANCHOR_DESCRIPTION)) return false;
+            if (!view.isClickable()) {
+                logRejected("에피소드 not clickable");
+                return false;
+            }
             int[] at = new int[2];
             view.getLocationInWindow(at);
             int[] playerAt = new int[2];
@@ -420,12 +509,29 @@ public final class PlayerOverlay {
             ViewGroup row = (ViewGroup) parent;
             for (int i = 0; i < row.getChildCount(); i++) {
                 View sibling = row.getChildAt(i);
-                if (sibling != view && sibling.isShown() && sibling.isClickable()
-                        && hasDescription(sibling, ANCHOR_SIBLING_DESCRIPTION)) {
+                if (sibling != view && sibling.isShown() && hasDescription(sibling, ANCHOR_SIBLING_DESCRIPTION)) {
                     return true;
                 }
             }
+            StringBuilder seen = new StringBuilder("no 다음 화 beside 에피소드:");
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View sibling = row.getChildAt(i);
+                seen.append(" [").append(sibling.getClass().getSimpleName()).append(' ')
+                        .append(sibling.getContentDescription()).append(sibling.isShown() ? " shown" : " hidden")
+                        .append(sibling.isClickable() ? " clickable" : "").append(sibling.isEnabled() ? "" : " disabled")
+                        .append(']');
+            }
+            logRejected(seen.toString());
             return false;
+        }
+
+        /** Why an "에피소드" button was not taken as the anchor, logged once per reason (diagnostics). */
+        private String lastRejected;
+
+        private void logRejected(String reason) {
+            if (reason.equals(lastRejected)) return;
+            lastRejected = reason;
+            Utils.logDebug("Player overlay: " + reason);
         }
 
         private static boolean hasAnyText(View view, int depth) {
@@ -466,10 +572,12 @@ public final class PlayerOverlay {
         /**
          * Puts the rows on the anchor's line: the left row from the player's left edge up to the
          * anchor ("에피소드"), the right row ending at the controller's full screen button and
-         * starting after its last button ("모먼트"). A row that does not fit is hidden; the
-         * long press switch goes first. Returns false when no row is shown.
+         * starting after its last button ("모먼트"); the top row on the line of the top bar's icons,
+         * ending left of them. A row that does not fit is hidden; the long press switch goes first.
+         * Returns false when no row is shown.
          */
         private boolean position(View player, View found) {
+            tooWide = false;
             int[] layerAt = new int[2];
             layer.getLocationInWindow(layerAt);
             int[] playerAt = new int[2];
@@ -501,6 +609,23 @@ public final class PlayerOverlay {
             } else {
                 bottomRight.setVisibility(View.GONE);
             }
+
+            if (topRight.getChildCount() > 0) {
+                MenuButtons.refreshLabels(topRight);
+                int[] top = topBounds(player, playerAt);
+                if (top == null) {
+                    topRight.setVisibility(View.GONE);
+                    scheduleTopRetry();
+                } else {
+                    topRetriesLeft = TOP_RETRIES;
+                    float left = top[0] - layerAt[0] + dp(8);
+                    float right = top[1] - layerAt[0] - dp(4);
+                    measure(topRight);
+                    shown |= place(topRight, left, right - left, top[2] - layerAt[1], true);
+                }
+            } else {
+                topRight.setVisibility(View.GONE);
+            }
             return shown;
         }
 
@@ -522,6 +647,7 @@ public final class PlayerOverlay {
             int width = row.getVisibility() == View.VISIBLE && !row.isLayoutRequested() && row.getWidth() > 0
                     ? row.getWidth() : contentWidth(row);
             if (width == 0 || width > room) {
+                if (width > room) tooWide = true;
                 if (row.getVisibility() != View.GONE) row.setVisibility(View.GONE);
                 return false;
             }
@@ -610,6 +736,80 @@ public final class PlayerOverlay {
             lineGeometry = geometry;
             lineCache = result;
             return result;
+        }
+
+        /**
+         * The top bar's free part for the top row, in window coordinates: {start, end, center y}.
+         * The end is the left edge of the leftmost icon button (no text, 20 to 64dp wide) in the
+         * right half of the player's top fifth: the lock, or cast when it is shown; the center is
+         * that icon's. The start is the right edge of anything else on that line left of it (the
+         * title, the close button). The drawer's own X is not counted. Null without such an icon
+         * (not kept: the controller may be mid fade-in); otherwise kept for a second.
+         * The icons are exactly 24dp; RN snaps each edge to the pixel grid, so at a density where
+         * 24dp is not whole pixels one can come out a pixel narrower: hence 20dp, not 24.
+         * Evidence: device dumps sub-1 02-row (lock 2156..2204, ⋮ 2260..2308, title ..510).
+         */
+        private int[] topBounds(View player, int[] playerAt) {
+            long now = android.os.SystemClock.uptimeMillis();
+            int geometry = java.util.Arrays.hashCode(new int[]{playerAt[0], playerAt[1], player.getWidth(), player.getHeight()});
+            if (topGeometry == geometry && now - topAt < 1000 && topCache != null) return topCache;
+            int bandTop = playerAt[1];
+            int bandBottom = playerAt[1] + player.getHeight() / 5;
+            int middle = playerAt[0] + player.getWidth() / 2;
+            List<int[]> items = new ArrayList<>();
+            collectTop(root, AppMenu.drawerPanel(root), bandTop, bandBottom, items);
+            int[] icon = null;
+            for (int[] item : items) {
+                int width = item[1] - item[0];
+                boolean isIcon = item[4] == 0 && width >= dp(20) && width <= dp(64) && (item[0] + item[1]) / 2 > middle;
+                if (isIcon && (icon == null || item[0] < icon[0])) icon = item;
+            }
+            if (icon == null) {
+                if (!topMissing) Utils.logDebug("Player overlay: no top bar icons");
+                topMissing = true;
+                topCache = null;
+                topAt = 0;
+                return null;
+            }
+            int centerY = (icon[2] + icon[3]) / 2;
+            int start = playerAt[0];
+            for (int[] item : items) {
+                if (item[1] <= icon[0] && item[2] <= centerY && item[3] >= centerY && item[1] > start) start = item[1];
+            }
+            topMissing = false;
+            int[] result = {start, icon[0], centerY};
+            if (topCache == null || !java.util.Arrays.equals(topCache, result)) {
+                Utils.logDebug("Player overlay: top row room " + result[0] + ".." + result[1] + " at y " + result[2]);
+            }
+            topAt = now;
+            topGeometry = geometry;
+            topCache = result;
+            return result;
+        }
+
+        /**
+         * Window {left, right, top, bottom, hasText} of clickable views and text views on screen
+         * (not ours, not in {@code skip}) centered within [bandTop, bandBottom].
+         */
+        private void collectTop(View view, View skip, int bandTop, int bandBottom, List<int[]> out) {
+            if (view == layer || view == skip || view.getVisibility() != View.VISIBLE) return;
+            boolean text = view instanceof TextView && hasAnyText(view, 0);
+            if ((view.isClickable() || text) && view.getWidth() > 0) {
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                int center = at[1] + view.getHeight() / 2;
+                android.graphics.Rect visible = new android.graphics.Rect();
+                if (center >= bandTop && center <= bandBottom && view.isShown() && view.getGlobalVisibleRect(visible)) {
+                    out.add(new int[]{at[0], at[0] + view.getWidth(), at[1], at[1] + view.getHeight(),
+                            text || hasAnyText(view, 3) ? 1 : 0});
+                }
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    collectTop(group.getChildAt(i), skip, bandTop, bandBottom, out);
+                }
+            }
         }
 
         /**

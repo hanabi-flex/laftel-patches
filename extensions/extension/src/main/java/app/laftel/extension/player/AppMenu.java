@@ -21,9 +21,10 @@ import app.laftel.extension.shared.Utils;
  * checks, upsell and state.
  *
  * <p>The drawer stays mounted (and VISIBLE) while closed; it is moved off screen or faded out. So
- * the drawer counts as open only while its panel is on screen, and rows and its close (X) button
- * are searched only inside the open panel. Drawer rows have no content description of their own
- * and are matched by their text ("화질 설정", "재생 속도", option "x 1.0"). The ⋮ and the X have neither
+ * the drawer counts as open only while its panel is on screen, and rows to tap and its close (X)
+ * button are searched only inside the open panel. {@link #mountedRowValue} and
+ * {@link #isMainListMounted} read (never tap) text groups of the closed panel, clickable or not. Drawer rows have no content description of their own and are matched
+ * by their text ("화질 설정", "재생 속도", "자막"; options "x 1.0", "끄기", a subtitle name). The ⋮ and the X have neither
  * text nor description and are found by place: the rightmost such button near the top, outside
  * the panel (⋮) or inside it (X).
  *
@@ -36,6 +37,14 @@ final class AppMenu {
 
     static final String ROW_QUALITY = "화질 설정";
     static final String ROW_SPEED = "재생 속도";
+    /** Drawn only when the episode has subtitles (JS {@code hasSubtitle}); its value is the track name or "끄기". */
+    static final String ROW_SUBTITLE = "자막";
+    static final String SUBTITLE_OFF = "끄기";
+    /**
+     * Ends the "화질 설정" row's value for a downloaded episode ("1080P · 다운로드됨"), whose quality is
+     * fixed. Bundle string s22597 " · 다운로드됨"; device dump sub-1 02-drawer.
+     */
+    static final String QUALITY_DOWNLOADED = "다운로드됨";
 
     private static final long POLL_MS = 50;
     private static final long STEP_TIMEOUT_MS = 2500;
@@ -51,6 +60,11 @@ final class AppMenu {
         boolean matches(List<String> texts);
     }
 
+    /** The options to choose, best first, given the texts of the main list row that was opened. */
+    interface OptionChooser {
+        List<RowMatcher> choose(List<String> rowTexts);
+    }
+
     private AppMenu() {
     }
 
@@ -61,7 +75,80 @@ final class AppMenu {
 
     /** Opens the given row's list, taps the option, and closes the drawer if it still shows that list. */
     static void choose(View from, View player, String row, RowMatcher option, String what) {
-        start(from, player, row, option, what);
+        List<RowMatcher> options = new ArrayList<>();
+        options.add(option);
+        start(from, player, row, rowTexts -> options, what);
+    }
+
+    /** Like {@link #choose} with the option picked from the row's current value. */
+    static void chooseFrom(View from, View player, String row, OptionChooser chooser, String what) {
+        start(from, player, row, chooser, what);
+    }
+
+    /** An option of a list: a row with exactly this one text. */
+    static RowMatcher option(String text) {
+        return texts -> texts.size() == 1 && texts.get(0).equals(text);
+    }
+
+    /**
+     * The value of a main list row of the drawer ("한국어" for "자막"), read while the drawer is
+     * closed: the drawer keeps its main list mounted off screen (device dumps S1, S9). Null when
+     * the drawer or the row is not there; for "자막" that means the episode has no subtitles.
+     * The row need not be clickable: for a downloaded episode the "화질 설정" row is drawn
+     * disabled (not clickable) with the value "1080P · 다운로드됨" (sub-3 log).
+     */
+    static String mountedRowValue(View root, String row) {
+        View panel = panel(root);
+        if (panel == null) return null;
+        View found = findTextGroup(panel, texts -> texts.size() == 2 && texts.get(0).equals(row));
+        if (found == null) return null;
+        List<String> texts = new ArrayList<>();
+        collectTexts(found, texts, 3);
+        return texts.size() == 2 ? texts.get(1) : null;
+    }
+
+    /**
+     * Whether the drawer's main list is mounted, so {@link #mountedRowValue} can be trusted. Right
+     * after a choice the drawer slides away still showing the option list ("끄기", "한국어"), and
+     * the main list returns about a second later (sub-3 log): row values are unknown meanwhile.
+     * The "재생 속도" row is drawn for every episode.
+     */
+    static boolean isMainListMounted(View root) {
+        View panel = panel(root);
+        return panel != null && findTextGroup(panel, texts -> texts.size() == 2 && texts.get(0).equals(ROW_SPEED)) != null;
+    }
+
+    /**
+     * For the log: the texts of the panel's clickables (one or more texts), in search order.
+     * Non-clickable rows, such as the downloaded "화질 설정" row, are not listed.
+     */
+    static String describeMountedRows(View root) {
+        View panel = panel(root);
+        if (panel == null) return "no panel";
+        List<List<String>> rows = new ArrayList<>();
+        collectRows(panel, rows);
+        int[] at = new int[2];
+        panel.getLocationInWindow(at);
+        return "panel " + Integer.toHexString(System.identityHashCode(panel)) + " at " + at[0] + "," + at[1]
+                + " open " + isOnScreen(panel) + ", rows " + rows;
+    }
+
+    private static void collectRows(View view, List<List<String>> out) {
+        if (view.getVisibility() != View.VISIBLE) return;
+        if (view.isClickable()) {
+            List<String> texts = new ArrayList<>();
+            collectTexts(view, texts, 3);
+            if (!texts.isEmpty()) out.add(texts);
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) collectRows(group.getChildAt(i), out);
+        }
+    }
+
+    /** The drawer panel of this window (open or closed), or null; for leaving it out of searches. */
+    static View drawerPanel(View root) {
+        return panel(root);
     }
 
     /** The speed option for 1x in the speed list ("x 1.0"); not the main list's "재생 속도" row. */
@@ -70,15 +157,6 @@ final class AppMenu {
         for (String text : texts) {
             Double rate = speedOf(text);
             if (rate != null && rate == 1.0) return true;
-        }
-        return false;
-    }
-
-    /** A speed list option ("x 1.25"), not the main list row. */
-    private static boolean isSpeedOption(List<String> texts) {
-        if (texts.contains(ROW_SPEED)) return false;
-        for (String text : texts) {
-            if (speedOf(text) != null) return true;
         }
         return false;
     }
@@ -107,7 +185,7 @@ final class AppMenu {
         return panel != null && panel.isAttachedToWindow() && panel.getRootView() == root && isOnScreen(panel);
     }
 
-    private static void start(View from, View player, String row, RowMatcher option, String what) {
+    private static void start(View from, View player, String row, OptionChooser option, String what) {
         try {
             if (running != null) {
                 Utils.logDebug("App menu: busy, ignored " + what);
@@ -152,11 +230,11 @@ final class AppMenu {
         private final View root;
         private final WeakReference<View> player;
         private final String row;
-        private final RowMatcher option;
+        private final OptionChooser option;
         private final String what;
         private boolean finished;
 
-        Run(View root, View player, String row, RowMatcher option, String what) {
+        Run(View root, View player, String row, OptionChooser option, String what) {
             this.root = root;
             this.player = new WeakReference<>(player);
             this.row = row;
@@ -183,8 +261,19 @@ final class AppMenu {
                             ? root : null, ignored -> finish("done"));
                     return;
                 }
-                // Step 2: the option shows in the row's list.
-                waitFor(() -> findInOpenPanel(option), optionView -> {
+                List<String> rowTexts = new ArrayList<>();
+                collectTexts(rowView, rowTexts, 3);
+                List<RowMatcher> options = option.choose(rowTexts);
+                // Step 2: the row's list shows (the main list, whose other rows could match an
+                // option, is gone) with one of the options, the first in the given order.
+                waitFor(() -> {
+                    if (!isDrawerOpen(root) || findInOpenPanel(texts -> texts.contains(row)) != null) return null;
+                    for (RowMatcher matcher : options) {
+                        View hit = findInOpenPanel(matcher);
+                        if (hit != null) return hit;
+                    }
+                    return null;
+                }, optionView -> {
                     tap(optionView, "option");
                     waitForClose(SystemClock.uptimeMillis());
                 });
@@ -193,7 +282,7 @@ final class AppMenu {
 
         /**
          * Gives the app {@link #CLOSE_DELAY_MS} to act on the option, then closes the drawer if it
-         * still shows the speed list. The drawer is watched meanwhile: once it closes (the app or
+         * still shows the row's list. The drawer is watched meanwhile: once it closes (the app or
          * the user closed it), the run ends and a drawer opened again later is left alone.
          */
         private void waitForClose(long pickedAt) {
@@ -213,7 +302,8 @@ final class AppMenu {
                         waitForClose(pickedAt);
                         return;
                     }
-                    if (findInOpenPanel(AppMenu::isSpeedOption) == null) {
+                    if (findInOpenPanel(texts -> texts.contains(row)) != null) {
+                        // Back at the main list: the app moved on by itself.
                         finish("done, drawer left as the app shows it");
                         return;
                     }
@@ -233,7 +323,7 @@ final class AppMenu {
         private View findInOpenPanel(RowMatcher matcher) {
             View panel = panel(root);
             if (panel == null || !isOnScreen(panel)) return null;
-            return findRowView(panel, matcher);
+            return findRowView(panel, matcher, true);
         }
 
         /** The player is still in this window and still the full screen player. */
@@ -301,24 +391,34 @@ final class AppMenu {
 
     /**
      * The drawer panel: the window-high, narrow ancestor of the row "화질 설정" or "재생 속도".
-     * Searched once (the rows stay mounted while the drawer is closed), then kept weakly.
+     * Found also while the drawer is closed (its main list stays mounted off screen), then kept
+     * weakly; it is mounted again when the episode changes.
      */
     private static View panel(View root) {
+        if (root.getWidth() <= root.getHeight()) return null; // Portrait: a bottom sheet, not this drawer.
         View cached = panelRef.get();
-        if (cached != null && cached.isAttachedToWindow() && cached.getRootView() == root) return cached;
-        View row = findRowView(root, texts -> texts.contains(ROW_QUALITY) || texts.contains(ROW_SPEED));
+        if (cached != null && cached.isAttachedToWindow() && cached.getRootView() == root && isPanelShape(cached, root)) {
+            return cached;
+        }
+        View row = findRowView(root, texts -> texts.contains(ROW_QUALITY) || texts.contains(ROW_SPEED), false);
         if (row == null) return null;
-        int height = root.getHeight();
-        int width = root.getWidth();
         for (ViewParent parent = row.getParent(); parent instanceof View; parent = parent.getParent()) {
             View view = (View) parent;
-            if (view.getHeight() >= height * 9 / 10 && view.getWidth() <= width / 2) {
+            if (isPanelShape(view, root)) {
                 panelRef = new WeakReference<>(view);
                 Utils.logDebug("App menu: drawer panel found, open " + isOnScreen(view));
                 return view;
             }
         }
         return null;
+    }
+
+    /** Window-high, at most half the window wide, laid out in the right half (the drawer slides in from the right). */
+    private static boolean isPanelShape(View view, View root) {
+        if (view.getHeight() < root.getHeight() * 9 / 10 || view.getWidth() > root.getWidth() / 2) return false;
+        int[] at = new int[2];
+        view.getLocationInWindow(at);
+        return at[0] - Math.round(view.getTranslationX()) >= root.getWidth() / 2;
     }
 
     /** Shown, not faded out, and at least half of it within the window. */
@@ -338,20 +438,34 @@ final class AppMenu {
         return visible.width() * 2 >= view.getWidth() && visible.height() * 2 >= view.getHeight();
     }
 
-    /** A clickable view on screen (not ours) whose texts match. */
-    private static View findRowView(View view, RowMatcher matcher) {
+    /** A clickable view (not ours, on screen if asked) whose texts match. */
+    private static View findRowView(View view, RowMatcher matcher, boolean onScreen) {
         if (view.getVisibility() != View.VISIBLE || view.getTag() instanceof PlayerOverlay.Host) return null;
         if (view.isClickable()) {
             List<String> texts = new ArrayList<>();
             collectTexts(view, texts, 3);
-            if (!texts.isEmpty() && matcher.matches(texts) && isOnScreen(view)) return view;
+            if (!texts.isEmpty() && matcher.matches(texts) && (!onScreen || isOnScreen(view))) return view;
         }
         if (view instanceof ViewGroup) {
             ViewGroup group = (ViewGroup) view;
             for (int i = 0; i < group.getChildCount(); i++) {
-                View hit = findRowView(group.getChildAt(i), matcher);
+                View hit = findRowView(group.getChildAt(i), matcher, onScreen);
                 if (hit != null) return hit;
             }
+        }
+        return null;
+    }
+
+    /** The first view group under {@code view} (clickable or not) whose texts match. */
+    private static View findTextGroup(View view, RowMatcher matcher) {
+        if (view.getVisibility() != View.VISIBLE || !(view instanceof ViewGroup)) return null;
+        List<String> texts = new ArrayList<>();
+        collectTexts(view, texts, 3);
+        if (!texts.isEmpty() && matcher.matches(texts)) return view;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View hit = findTextGroup(group.getChildAt(i), matcher);
+            if (hit != null) return hit;
         }
         return null;
     }

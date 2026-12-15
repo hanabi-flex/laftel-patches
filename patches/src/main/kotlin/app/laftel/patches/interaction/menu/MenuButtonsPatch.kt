@@ -14,7 +14,8 @@ val qualityAndSpeedButtonsPatch = patch(
     name = PATCH_NAME,
     description = "Adds quality and playback speed buttons at the bottom right of the full screen player. " +
         "They show the current values and open the app's own quality or speed menu; " +
-        "a long press on the speed button returns to normal speed. They can be turned off in Patch settings. " +
+        "a long press on the speed button returns to normal speed. The quality button is hidden for downloaded episodes, whose quality is fixed. " +
+        "They can be turned off in Patch settings. " +
         "Also disables CodePush over-the-air updates so the patch settings row stays in use.",
     // Off by default: draws over the app's own player controls and taps its menu for you.
     default = false,

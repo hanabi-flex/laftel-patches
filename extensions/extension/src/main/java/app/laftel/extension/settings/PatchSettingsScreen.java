@@ -47,6 +47,7 @@ import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
 import app.laftel.extension.player.SpeedBoost;
+import app.laftel.extension.player.SubtitleButton;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
 
@@ -397,7 +398,8 @@ final class PatchSettingsScreen {
             }
 
             // Buttons on the video player. They apply right away, without a restart.
-            if (SeekButtons.isAvailable() || SpeedBoost.isAvailable() || MenuButtons.isAvailable()) {
+            if (SeekButtons.isAvailable() || SpeedBoost.isAvailable() || MenuButtons.isAvailable()
+                    || SubtitleButton.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
                 if (SeekButtons.isAvailable()) {
                     player.addView(instantSwitchRow("초·프레임 이동 버튼",
@@ -417,13 +419,22 @@ final class PatchSettingsScreen {
                 if (MenuButtons.isAvailable()) {
                     player.addView(instantSwitchRow("화질 버튼",
                             "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 현재 화질을 보여 주는 버튼을 둡니다. "
-                                    + "누르면 라프텔의 화질 설정 목록이 열립니다.",
+                                    + "누르면 라프텔의 화질 설정 목록이 열립니다. "
+                                    + "다운로드한 에피소드는 화질이 고정되어 있어 버튼을 숨깁니다.",
                             MenuButtons.isQualityOn(), MenuButtons::setQualityOn));
                     player.addView(instantSwitchRow("재생 속도 버튼",
                             "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 현재 재생 속도를 보여 주는 버튼을 둡니다. "
                                     + "누르면 라프텔의 재생 속도 목록이 열리고, 길게 누르면 1배속(x 1.0)으로 돌아갑니다. "
                                     + "두 버튼 모두 라프텔의 메뉴를 대신 눌러 주는 방식이라 메뉴가 잠깐 보일 수 있습니다.",
                             MenuButtons.isSpeedOn(), MenuButtons::setSpeedOn));
+                }
+                if (SubtitleButton.isAvailable()) {
+                    player.addView(instantSwitchRow("자막 버튼",
+                            "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 위 아이콘(잠금, 전송 버튼이 있으면 전송) 왼쪽에 자막 켬·끔 버튼을 둡니다. "
+                                    + "자막이 있는 에피소드에서만 보입니다. 누르면 라프텔의 자막 목록에서 '끄기' 또는 "
+                                    + "직전에 켜져 있던 자막을 골라 줍니다(라프텔 설정이라 다른 에피소드에도 적용됩니다). "
+                                    + "라프텔의 메뉴를 대신 눌러 주는 방식이라 메뉴가 잠깐 보일 수 있습니다.",
+                            SubtitleButton.isOn(), SubtitleButton::setOn));
                 }
             }
 

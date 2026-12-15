@@ -27,7 +27,9 @@ import app.laftel.extension.shared.Utils;
  *
  * They show the values JS last gave the player ({@code PlaybackConfig}) and open the app's own
  * menu at the quality or speed list ({@link AppMenu}), so the app keeps its checks and state. A long
- * press on the speed button picks "x 1.0" in that list and closes the menu.
+ * press on the speed button picks "x 1.0" in that list and closes the menu. The quality button is
+ * hidden for a downloaded episode, whose quality is fixed: the drawer's closed "화질 설정" row then
+ * reads "<quality> · 다운로드됨".
  */
 public final class MenuButtons {
 
@@ -102,8 +104,26 @@ public final class MenuButtons {
             quality.setOnClickListener(v -> {
                 if (isVisible(v)) AppMenu.openRow(v, playerView(supplier), AppMenu.ROW_QUALITY);
             });
+            String[] seenValue = new String[1];
             refreshing(quality, () -> {
                 PlayerAccess player = supplier.get();
+                // Only while a full screen player is active (as for the subtitle button): the
+                // drawer is read then, and the overlay refreshes the labels before placing the row.
+                // While the drawer's main list is not mounted the value is unknown: keep the state.
+                if (player != null && AppMenu.isMainListMounted(quality.getRootView())) {
+                    String drawerValue = AppMenu.mountedRowValue(quality.getRootView(), AppMenu.ROW_QUALITY);
+                    boolean downloaded = drawerValue != null && drawerValue.endsWith(AppMenu.QUALITY_DOWNLOADED);
+                    if (!String.valueOf(drawerValue).equals(seenValue[0])) {
+                        seenValue[0] = String.valueOf(drawerValue);
+                        Utils.logDebug("Quality button: drawer value " + drawerValue + (downloaded ? " (hidden)" : "")
+                                + "; " + AppMenu.describeMountedRows(quality.getRootView()));
+                    }
+                    int visibility = downloaded ? View.GONE : View.VISIBLE;
+                    if (quality.getVisibility() != visibility) {
+                        quality.setVisibility(visibility);
+                        PlayerOverlay.requestUpdate(quality);
+                    }
+                }
                 String label = player == null ? "-" : qualityLabel(player.patch_getQuality());
                 set(quality, "화질 " + label, "화질 설정, " + label);
             });
@@ -172,7 +192,7 @@ public final class MenuButtons {
         }
     }
 
-    private static View playerView(SeekButtons.PlayerSupplier supplier) {
+    static View playerView(SeekButtons.PlayerSupplier supplier) {
         PlayerAccess player = supplier.get();
         return player instanceof View ? (View) player : null;
     }
@@ -207,7 +227,7 @@ public final class MenuButtons {
         }
     }
 
-    private static void set(TextView view, String text, String description) {
+    static void set(TextView view, String text, String description) {
         if (!text.contentEquals(view.getText())) view.setText(text);
         if (!description.contentEquals(String.valueOf(view.getContentDescription()))) {
             view.setContentDescription(description);
@@ -218,7 +238,7 @@ public final class MenuButtons {
      * Runs the update now and every {@link #REFRESH_MS} while the view is attached and shown;
      * while the row is hidden it only checks again every second.
      */
-    private static void refreshing(View view, Runnable update) {
+    static void refreshing(View view, Runnable update) {
         Handler handler = new Handler(Looper.getMainLooper());
         boolean[] logged = new boolean[1];
         Runnable loop = new Runnable() {
