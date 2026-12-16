@@ -1,6 +1,6 @@
 # Patches
 
-> Generated from `patches-list.json` — **v1.0.0-dev.1** (`dev`) · **9 patches** across **1 app** · back to [README](README.md)
+> Generated from `patches-list.json` — **v1.0.0-dev.2** (`dev`) · **9 patches** across **1 app** · back to [README](README.md)
 
 ---
 
@@ -13,7 +13,7 @@
 | **Hide Loop** | Removes the Loop (short clips) tab, home and search collections, the Loop row in My library and Loop deep links. Can be turned off in Patch settings. Also disables CodePush over-the-air updates so the edited bundle stays in use. |
 | **Library tab** | Turns the Loop tab into a separate library (보관함) tab that opens the watch history. Works together with Hide Loop. Can be turned off in Patch settings. Also disables CodePush over-the-air updates so the edited bundle stays in use. |
 | **Long press speed** | Lets you change the speed of the video player's press-and-hold speed-up, or turn it off, in Patch settings, and adds a button to turn it on and off in the full screen player. Episodes that do not allow speed control are not affected. Also disables CodePush over-the-air updates so the edited bundle stays in use. |
-| **Patch settings** | Replaces the open source licenses row in Settings with a patch settings screen that shows the applied patches and switches for patch features. Also disables CodePush over-the-air updates so the patched settings row stays in use. |
+| **Patch settings** | Replaces the open source licenses row in Settings with a patch settings screen that shows the applied patches and switches for patch features. Its license row opens the app's own license screen through the inventory/shorts link, so that link no longer opens My shorts. Also disables CodePush over-the-air updates so the patched settings row stays in use. |
 | **Playback speeds** | Lets you choose the speeds in the video player's playback speed menu in Patch settings, from 0.25x to 3x. Episodes that do not allow speed control are not affected. Also disables CodePush over-the-air updates so the edited bundle stays in use. |
 | **Quality and speed buttons** | Adds quality and playback speed buttons at the bottom right of the full screen player. They show the current values and open the app's own quality or speed menu; a long press on the speed button returns to normal speed. The quality button is hidden for downloaded episodes, whose quality is fixed. They can be turned off in Patch settings. Also disables CodePush over-the-air updates so the patch settings row stays in use. |
 | **Seek buttons** | Adds buttons that move the video 1 second or 1 frame back and forward at the bottom left of the full screen player. They can be turned off in Patch settings. Also disables CodePush over-the-air updates so the patch settings row stays in use. |

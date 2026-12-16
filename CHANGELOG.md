@@ -1,3 +1,9 @@
+## [1.0.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-16)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Patch settings:** open the app's own license screen from the license row ([5b79fd5](https://github.com/hanabi-flex/laftel-patches/commit/5b79fd56e173a27dfe07b4e00a2725281fc03ed4))
+
 ## 1.0.0-dev.1 (2026-12-16)
 
 ### ✨ New Features
