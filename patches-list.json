@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.0-dev.2",
+  "version": "1.0.0-dev.3",
   "patches": [
     {
       "name": "Hide Loop",
@@ -63,6 +63,35 @@
     {
       "name": "Long press speed",
       "description": "Lets you change the speed of the video player's press-and-hold speed-up, or turn it off, in Patch settings, and adds a button to turn it on and off in the full screen player. Episodes that do not allow speed control are not affected. Also disables CodePush over-the-air updates so the edited bundle stays in use.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "laftel.net.laftel",
+          "name": "라프텔",
+          "description": null,
+          "apkFileType": "APKS",
+          "appIconColor": "#816BFF",
+          "signatures": [
+            "8cdf46afefacca09429e6700538fdec1268bd717b4a3fdf37b7b3046eac08990"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.124.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Moment trim buttons",
+      "description": "Adds buttons to the moment editor that move the start or end of the clip by 1 second, and a switch that pauses the timeline's edge auto-scroll while dragging a handle. Experimental: they drag the app's own handles, so they may miss now and then. Also disables CodePush over-the-air updates so the patch settings row stays in use.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -178,7 +207,7 @@
     },
     {
       "name": "Seek buttons",
-      "description": "Adds buttons that move the video 1 second or 1 frame back and forward at the bottom left of the full screen player. They can be turned off in Patch settings. Also disables CodePush over-the-air updates so the patch settings row stays in use.",
+      "description": "Adds buttons that move the video 1 second or 1 frame back and forward at the bottom left of the full screen player and below the episode list of the portrait player. Each can be turned off in Patch settings. Also disables CodePush over-the-air updates so the patch settings row stays in use.",
       "default": false,
       "category": null,
       "compatiblePackages": [

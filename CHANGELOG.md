@@ -1,3 +1,10 @@
+## [1.0.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-16)
+
+### ✨ New Features
+
+* **Laftel - Moment trim buttons:** add 1-second trim buttons to the moment editor ([df033b0](https://github.com/hanabi-flex/laftel-patches/commit/df033b0d9736d98fd471c8e7ac985d2f80c0c17b))
+* **Laftel - Seek buttons:** add the seek buttons below the portrait player's episode list ([0518ce7](https://github.com/hanabi-flex/laftel-patches/commit/0518ce723c60a4e63b5b8f1ebc4805c9401fe737))
+
 ## [1.0.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-16)
 
 ### 🐛 Bug Fixes
