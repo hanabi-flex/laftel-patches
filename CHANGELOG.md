@@ -1,3 +1,9 @@
+## [1.0.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-16)
+
+### ✨ 새 기능
+
+* **Laftel - Playback bookmarks:** 재생 위치 북마크 추가 ([bfee4d4](https://github.com/hanabi-flex/laftel-patches/commit/bfee4d4f75bb05ce80ac9c249977371eacaa0090))
+
 ## [1.0.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-16)
 
 ### ✨ New Features
