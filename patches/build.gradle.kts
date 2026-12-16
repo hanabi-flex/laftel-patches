@@ -13,15 +13,14 @@ plugins {
 group = "app.laftel"
 
 patches {
-    // TODO: Replace source/author once the GitHub repository exists.
-    //       The name must not imply authorship by the Morphe project (see NOTICE).
+    // The name must not imply authorship by the Morphe project (see NOTICE).
     about {
         name = "Laftel Patches"
         description = "Patches for Laftel (laftel.net.laftel). Compatible with Morphe."
-        source = "git@github.com:TODO/laftel-patches.git"
-        author = "TODO"
-        contact = "na"
-        website = "na"
+        source = "git@github.com:hanabi-flex/laftel-patches.git"
+        author = "hanabi-flex"
+        contact = "https://github.com/hanabi-flex/laftel-patches/issues"
+        website = "https://github.com/hanabi-flex/laftel-patches"
         license = "GPLv3"
     }
 }
