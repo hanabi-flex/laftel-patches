@@ -23,9 +23,10 @@ import java.util.Locale;
 import app.laftel.extension.shared.Utils;
 
 /**
- * Backup and restore of the playback bookmarks (patch settings screen): the JSON document of
- * {@link Bookmarks#toJson} through the clipboard or a file the user picks. Restore merges; it
- * never removes bookmarks.
+ * Backup and restore of the playback bookmarks for the patch settings screen's import/export
+ * popup: the JSON document of {@link Bookmarks#toJson} goes to the clipboard or a file the user
+ * picks, and a file's text comes back to the popup's text box ({@link TextSink}). The popup's
+ * 저장 replaces the bookmarks with the box's text ({@link Bookmarks#replace}).
  *
  * <p>Files go through the system document picker. Its result comes back to a headless platform
  * fragment ({@link ResultFragment}) of the current activity, so no activity of the app is changed
@@ -43,72 +44,49 @@ public final class BookmarkBackup {
     /** Backups are small; a larger file is not a bookmark backup. */
     private static final int MAX_FILE_BYTES = 4 * 1024 * 1024;
 
-    /** Called after a restore or export finished (the settings screen updates its count). */
-    public interface Listener {
-        void onFinished();
+    /** Receives the text of an imported file (the popup's text box). Main thread. */
+    public interface TextSink {
+        void onText(String text);
     }
 
-    /** Weak: the settings screen keeps its listener while it is open. */
-    private static java.lang.ref.WeakReference<Listener> listener = new java.lang.ref.WeakReference<>(null);
+    /** Weak: the popup keeps its sink while it is open. */
+    private static java.lang.ref.WeakReference<TextSink> sink = new java.lang.ref.WeakReference<>(null);
+    /** The text the export picker writes once a file is chosen. */
+    private static String pendingExport;
 
     private BookmarkBackup() {
     }
 
-    public static void setListener(Listener value) {
-        listener = new java.lang.ref.WeakReference<>(value);
-    }
-
-    private static void finished() {
-        Listener current = listener.get();
-        if (current != null) current.onFinished();
-    }
-
     // ---- clipboard ----
 
-    public static void copyToClipboard(Context context) {
+    public static void copyToClipboard(Context context, String json) {
         try {
             ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            clipboard.setPrimaryClip(ClipData.newPlainText("라프텔 북마크", Bookmarks.toJson()));
-            int[] counts = Bookmarks.counts();
-            Utils.logInfo("Bookmarks: copied " + counts[1] + " bookmarks to the clipboard");
-            toast(context, "북마크 " + counts[1] + "개를 JSON으로 복사했습니다.");
+            clipboard.setPrimaryClip(ClipData.newPlainText("라프텔 북마크", json));
+            Utils.logInfo("Bookmarks: copied the backup text to the clipboard");
+            toast(context, "JSON을 복사했습니다.");
         } catch (Throwable ex) {
             Utils.logException("Bookmarks: copy failure", ex);
             toast(context, "복사하지 못했습니다.");
         }
     }
 
-    public static void pasteFromClipboard(Context context) {
-        try {
-            ClipboardManager clipboard = (ClipboardManager) context.getSystemService(Context.CLIPBOARD_SERVICE);
-            ClipData clip = clipboard.getPrimaryClip();
-            CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(context);
-            if (text == null || text.toString().trim().isEmpty()) {
-                toast(context, "클립보드가 비어 있습니다.");
-                return;
-            }
-            restore(context, text.toString(), "clipboard");
-        } catch (Throwable ex) {
-            Utils.logException("Bookmarks: paste failure", ex);
-            toast(context, "클립보드를 읽지 못했습니다.");
-        }
-    }
-
-    private static void restore(Context context, String json, String from) {
-        try {
-            int added = Bookmarks.merge(json);
-            Utils.logInfo("Bookmarks: restored from " + from + ", " + added + " added");
-            toast(context, added == 0 ? "새로 추가된 북마크가 없습니다." : "북마크 " + added + "개를 복원했습니다.");
-        } catch (JSONException ex) {
-            Utils.logDebug("Bookmarks: not a backup (" + ex.getMessage() + ")");
-            toast(context, "북마크 백업 JSON이 아닙니다.");
-        }
-        finished();
+    /** Toast for a text that is not a bookmark backup. */
+    public static void notABackup(Context context, JSONException ex) {
+        Utils.logDebug("Bookmarks: not a backup (" + ex.getMessage() + ")");
+        toast(context, "북마크 백업 JSON이 아닙니다.");
     }
 
     // ---- files ----
 
-    public static void exportFile(Activity activity) {
+    /** Forgets the sink when its popup closes (a file read still running then is dropped). */
+    public static void clearSink(TextSink target) {
+        if (sink.get() == target) sink = new java.lang.ref.WeakReference<>(null);
+    }
+
+    /** Writes the given backup text to a file the user picks. */
+    public static void exportFile(Activity activity, String json) {
+        pendingExport = json;
         Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         intent.setType("application/json");
@@ -117,7 +95,9 @@ public final class BookmarkBackup {
         start(activity, intent, REQUEST_EXPORT);
     }
 
-    public static void importFile(Activity activity) {
+    /** Reads a file the user picks; its text goes to the sink (not applied until 저장). */
+    public static void importFile(Activity activity, TextSink target) {
+        sink = new java.lang.ref.WeakReference<>(target);
         Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         intent.addCategory(Intent.CATEGORY_OPENABLE);
         // Providers label .json files differently (application/json, text/plain, octet-stream).
@@ -150,9 +130,9 @@ public final class BookmarkBackup {
         if (result != Activity.RESULT_OK || uri == null) return; // Cancelled.
         Context app = context.getApplicationContext();
         if (request == REQUEST_EXPORT) {
-            String json = Bookmarks.toJson();
-            int count = Bookmarks.counts()[1];
-            background(() -> writeFile(app, uri, json, count));
+            String json = pendingExport != null ? pendingExport : Bookmarks.toJson();
+            pendingExport = null;
+            background(() -> writeFile(app, uri, json));
         } else if (request == REQUEST_IMPORT) {
             background(() -> readFile(app, uri));
         }
@@ -170,20 +150,19 @@ public final class BookmarkBackup {
     }
 
     /** Background thread. */
-    private static void writeFile(Context context, Uri uri, String json, int count) {
+    private static void writeFile(Context context, Uri uri, String json) {
         try (OutputStream out = context.getContentResolver().openOutputStream(uri, "wt")) {
             if (out == null) throw new IllegalStateException("no output stream");
             out.write(json.getBytes(StandardCharsets.UTF_8));
-            Utils.logInfo("Bookmarks: exported " + count + " bookmarks to a file");
-            toast(context, "북마크 " + count + "개를 파일로 내보냈습니다.");
+            Utils.logInfo("Bookmarks: exported the backup text to a file");
+            toast(context, "파일로 내보냈습니다.");
         } catch (Throwable ex) {
             Utils.logException("Bookmarks: export failure", ex);
             toast(context, "파일에 쓰지 못했습니다.");
         }
-        Utils.runOnMainThread(BookmarkBackup::finished);
     }
 
-    /** Background thread; the merge and its messages go back to the main thread. */
+    /** Background thread; the text goes to the popup on the main thread. */
     private static void readFile(Context context, Uri uri) {
         String json;
         try (InputStream in = context.getContentResolver().openInputStream(uri)) {
@@ -205,7 +184,22 @@ public final class BookmarkBackup {
             return;
         }
         String text = json;
-        Utils.runOnMainThread(() -> restore(context, text, "file"));
+        Utils.runOnMainThread(() -> {
+            TextSink target = sink.get();
+            if (target == null) {
+                toast(context, "가져오기 창이 닫혀 있어 불러온 내용을 버렸습니다.");
+                return;
+            }
+            try {
+                Bookmarks.validate(text);
+            } catch (JSONException ex) {
+                notABackup(context, ex);
+                return;
+            }
+            Utils.logInfo("Bookmarks: read a backup file into the popup");
+            target.onText(text);
+            toast(context, "파일을 불러왔습니다. 저장을 눌러야 적용됩니다.");
+        });
     }
 
     /** From any thread. */

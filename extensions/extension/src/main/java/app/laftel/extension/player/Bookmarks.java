@@ -30,8 +30,8 @@ import app.laftel.extension.shared.Utils;
  * ({@link #onSourceSet}). Bookmarks keep the order they were added in, so a long press of the
  * floating button removes the latest; lists show them by time.
  *
- * <p>Stored as one JSON document in its own preferences file; the same document is what backup
- * exports and restore merges ({@link #toJson}, {@link #merge}).
+ * <p>Stored as one JSON document in its own preferences file; the same document is what the
+ * import/export popup shows and saves ({@link #toJson}, {@link #replace}).
  */
 @SuppressWarnings("unused")
 public final class Bookmarks {
@@ -390,29 +390,27 @@ public final class Bookmarks {
     }
 
     /**
-     * Merges a backup document into the bookmarks (nothing is removed).
+     * Replaces all bookmarks with a backup document (the import/export popup's 저장: the text
+     * shows every bookmark, so a bookmark removed from it is removed).
      *
-     * @return bookmarks added.
+     * @return {episodes, bookmarks} after the change.
      * @throws JSONException when the text is not a bookmark backup; nothing changes then.
      */
-    public static synchronized int merge(String json) throws JSONException {
+    public static synchronized int[] replace(String json) throws JSONException {
         if (json == null) throw new JSONException("empty");
-        JSONObject root = new JSONObject(json.trim());
-        // Validate on a copy first, so a broken document changes nothing.
-        Map<String, Entry> copy = new LinkedHashMap<>();
-        for (Map.Entry<String, Entry> item : store().entrySet()) {
-            Entry entry = new Entry();
-            entry.title = item.getValue().title;
-            entry.updated = item.getValue().updated;
-            entry.seconds.addAll(item.getValue().seconds);
-            copy.put(item.getKey(), entry);
-        }
-        int added = read(root, copy);
-        episodes = copy;
+        Map<String, Entry> fresh = new LinkedHashMap<>();
+        read(new JSONObject(json.trim()), fresh);
+        episodes = fresh;
         save();
         changed();
         PlayerOverlay.refreshAll();
-        return added;
+        return counts();
+    }
+
+    /** Throws when the text is not a bookmark backup; changes nothing. */
+    public static synchronized void validate(String json) throws JSONException {
+        if (json == null) throw new JSONException("empty");
+        read(new JSONObject(json.trim()), new LinkedHashMap<>());
     }
 
     // ---- formatting ----

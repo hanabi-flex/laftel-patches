@@ -15,6 +15,7 @@ import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +28,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -513,8 +515,8 @@ final class PatchSettingsScreen {
             list.addView(footer);
         }
 
-        /** Keeps the backup listener while the screen is open (BookmarkBackup holds it weakly). */
-        BookmarkBackup.Listener bookmarkListener;
+        /** Keeps the import sink while the popup is open (BookmarkBackup holds it weakly). */
+        BookmarkBackup.TextSink bookmarkSink;
 
         private void buildBookmarkSection(LinearLayout body) {
             body.addView(instantSwitchRow("북마크 버튼",
@@ -547,15 +549,150 @@ final class PatchSettingsScreen {
             };
             showCount.run();
             refreshers.add(showCount);
-            bookmarkListener = () -> Utils.runOnMainThread(this::refreshAll);
-            BookmarkBackup.setListener(bookmarkListener);
-
-            body.addView(linkRow("JSON 복사", () -> BookmarkBackup.copyToClipboard(activity)));
-            body.addView(linkRow("붙여넣은 JSON으로 복원", () -> BookmarkBackup.pasteFromClipboard(activity)));
-            body.addView(linkRow("JSON 파일로 내보내기", () -> BookmarkBackup.exportFile(activity)));
-            body.addView(linkRow("JSON 파일에서 불러오기", () -> BookmarkBackup.importFile(activity)));
-            body.addView(note("북마크는 에피소드마다 따로 저장됩니다. 복원은 지금 북마크에 합치며 지우지 않습니다. "
+            body.addView(linkRow("가져오기 / 내보내기", this::showBookmarkBackup));
+            body.addView(note("북마크는 에피소드마다 따로 저장됩니다. '가져오기 / 내보내기'에서 JSON을 복사하거나 "
+                    + "파일로 내보내고, 붙여넣거나 파일에서 가져온 뒤 저장하면 그 내용으로 바뀝니다. "
                     + "앱을 지우거나 데이터를 삭제하면 북마크도 지워지니 미리 백업해 두세요."));
+        }
+
+        /**
+         * The import/export popup: the backup JSON in an editable box, and 파일로 내보내기,
+         * 파일에서 가져오기 (fills the box), 복사하기, 취소, 저장 (replaces the bookmarks with
+         * the box's text).
+         */
+        private void showBookmarkBackup() {
+            Dialog popup = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+            int panelColor = dark ? 0xFF1E1E1E : 0xFFFFFFFF;
+            int boxColor = dark ? 0xFF2A2A2A : 0xFFF2F2F2;
+            int buttonColor = dark ? 0xFF2E2E2E : 0xFFEDEDED;
+
+            LinearLayout panel = new LinearLayout(activity);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(20), dp(24), dp(20), dp(20));
+            panel.setBackground(rounded(panelColor, dp(24)));
+
+            TextView title = text("가져오기 / 내보내기", 20, palette.text, bold);
+            title.setGravity(Gravity.CENTER);
+            panel.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            String original = Bookmarks.toJson();
+            EditText box = new EditText(activity);
+            box.setText(original);
+            box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            box.setTextColor(palette.text);
+            box.setTypeface(regular);
+            box.setGravity(Gravity.TOP | Gravity.START);
+            box.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            box.setHorizontallyScrolling(false);
+            box.setVerticalScrollBarEnabled(true);
+            box.setPadding(dp(16), dp(16), dp(16), dp(16));
+            box.setBackground(rounded(boxColor, dp(16)));
+            int boxHeight = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.5f);
+            LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, boxHeight);
+            boxParams.topMargin = dp(20);
+            panel.addView(box, boxParams);
+
+            LinearLayout files = new LinearLayout(activity);
+            files.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+
+            files.addView(popupButton("파일로 내보내기", buttonColor, palette.text, () -> {
+                String json = box.getText().toString();
+                try {
+                    Bookmarks.validate(json);
+                } catch (org.json.JSONException ex) {
+                    BookmarkBackup.notABackup(activity, ex);
+                    return;
+                }
+                BookmarkBackup.exportFile(activity, json);
+            }), popupWeight(1f, 0));
+            bookmarkSink = box::setText;
+            files.addView(popupButton("파일에서 가져오기", buttonColor, palette.text,
+                    () -> BookmarkBackup.importFile(activity, bookmarkSink)), popupWeight(1f, dp(12)));
+
+            actions.addView(popupButton("복사하기", buttonColor, palette.text,
+                    () -> BookmarkBackup.copyToClipboard(activity, box.getText().toString())), popupWeight(1.3f, 0));
+            actions.addView(popupButton("취소", buttonColor, palette.text, popup::dismiss), popupWeight(1f, dp(12)));
+            actions.addView(popupButton("저장", dark ? 0xFFFFFFFF : 0xFF121212, dark ? 0xFF121212 : 0xFFFFFFFF, () -> {
+                String json = box.getText().toString();
+                if (json.equals(original)) {
+                    popup.dismiss();
+                    return;
+                }
+                try {
+                    int[] counts = Bookmarks.replace(json);
+                    Utils.logInfo("Bookmarks: replaced from the popup, " + counts[1] + " bookmarks");
+                    Toast.makeText(activity, counts[1] == 0 ? "북마크를 모두 지웠습니다."
+                            : "저장했습니다: 에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개",
+                            Toast.LENGTH_LONG).show();
+                    refreshAll();
+                    popup.dismiss();
+                } catch (org.json.JSONException ex) {
+                    BookmarkBackup.notABackup(activity, ex);
+                }
+            }), popupWeight(1f, dp(12)));
+
+            LinearLayout.LayoutParams filesParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            filesParams.topMargin = dp(20);
+            panel.addView(files, filesParams);
+            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            actionsParams.topMargin = dp(12);
+            panel.addView(actions, actionsParams);
+
+            popup.setContentView(panel);
+            BookmarkBackup.TextSink popupSink = bookmarkSink;
+            popup.setOnDismissListener(d -> {
+                BookmarkBackup.clearSink(popupSink);
+                if (bookmarkSink == popupSink) bookmarkSink = null;
+            });
+            Window window = popup.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                int width = Math.min(activity.getResources().getDisplayMetrics().widthPixels - dp(32), dp(480));
+                window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            popup.show();
+            Utils.logDebug("Bookmarks: import/export popup shown");
+        }
+
+        private TextView popupButton(String label, int background, int color, Runnable action) {
+            TextView button = text(label, 16, color, regular);
+            button.setGravity(Gravity.CENTER);
+            button.setSingleLine(true);
+            button.setMinHeight(dp(52));
+            button.setPadding(dp(8), 0, dp(8), 0);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.ripple),
+                    rounded(background, dp(26)), null));
+            button.setClickable(true);
+            button.setOnClickListener(v -> {
+                try {
+                    action.run();
+                } catch (Throwable ex) {
+                    Utils.logException("Bookmarks: popup action failure", ex);
+                }
+            });
+            return button;
+        }
+
+        private LinearLayout.LayoutParams popupWeight(float weight, int leftMargin) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+            params.leftMargin = leftMargin;
+            return params;
+        }
+
+        private static GradientDrawable rounded(int color, float radius) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(radius);
+            return drawable;
         }
 
         private LinearLayout section(LinearLayout list, String title) {
