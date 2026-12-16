@@ -3,17 +3,11 @@ package app.laftel.patches.interaction.moment
 import app.laftel.patches.misc.settings.patchSettingsPatch
 import app.laftel.patches.misc.settings.registerAppliedPatch
 import app.laftel.patches.shared.Constants.COMPATIBILITY_LAFTEL
-import app.laftel.patches.shared.misc.extension.sharedExtensionPatch
-import app.morphe.patcher.extensions.InstructionExtensions.addInstruction
-import app.morphe.patcher.opcode
+import app.laftel.patches.shared.misc.moment.momentEditorHookPatch
 import app.morphe.patcher.patch.patch
-import app.morphe.patcher.util.findInstructionIndicesReversedOrThrow
-import com.android.tools.smali.dexlib2.Opcode
 
 /** Must match MomentTrim.PATCH_NAME in the extension, which shows the buttons only when applied. */
 private const val PATCH_NAME = "Moment trim buttons"
-
-private const val EXTENSION_CLASS = "Lapp/laftel/extension/moment/MomentTrim;"
 
 /**
  * The moment editor keeps its start and end only in JS (Reanimated shared values), so the
@@ -32,18 +26,9 @@ val momentTrimButtonsPatch = patch(
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
-    dependsOn(sharedExtensionPatch, patchSettingsPatch)
+    dependsOn(momentEditorHookPatch, patchSettingsPatch)
 
     execute {
         registerAppliedPatch(PATCH_NAME)
-
-        LaftelClipViewConstructorFingerprint.method.apply {
-            findInstructionIndicesReversedOrThrow(opcode(Opcode.RETURN_VOID)).forEach { index ->
-                addInstruction(
-                    index,
-                    "invoke-static/range { p0 .. p0 }, $EXTENSION_CLASS->onClipViewCreated(Ljava/lang/Object;)V",
-                )
-            }
-        }
     }
 }

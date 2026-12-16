@@ -1,4 +1,4 @@
-package app.laftel.patches.interaction.moment
+package app.laftel.patches.shared.misc.moment
 
 import app.morphe.patcher.Fingerprint
 
