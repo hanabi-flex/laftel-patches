@@ -3,7 +3,8 @@
 라프텔(Laftel, `laftel.net.laftel`) Android 앱용 패치 모음입니다. [Morphe](https://github.com/MorpheApp)와 호환됩니다.
 
 - 패치 대상 버전: **3.124.0**
-- 범위: UX, 개인정보·텔레메트리, 안정성 개선. DRM, 유료 이용권·멤버십 우회, 콘텐츠 추출은 다루지 않으며 관련 요청도 받지 않습니다.
+- 범위: UX, 개인정보·텔레메트리, 안정성 개선
+- 다루지 않는 범위: DRM, 유료 이용권·멤버십 우회, 콘텐츠 추출은 다루지 않으며 관련 요청도 받지 않습니다.
 - 기반 템플릿: [MorpheApp/morphe-patches-template](https://github.com/MorpheApp/morphe-patches-template)
 
 ## 📥 사용법
