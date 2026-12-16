@@ -140,6 +140,16 @@ public final class Bookmarks {
 
     // ---- injection ----
 
+    /** Whether an item id is an episode's: digits only. */
+    static boolean isEpisodeId(String id) {
+        if (id.isEmpty() || id.length() > 18) return false;
+        for (int i = 0; i < id.length(); i++) {
+            char c = id.charAt(i);
+            if (c < '0' || c > '9') return false;
+        }
+        return true;
+    }
+
     /**
      * Injection point: start of {@code LaftelPlayerView.setSource(PlaybackSource)}.
      *
@@ -153,6 +163,13 @@ public final class Bookmarks {
                 PlaybackSourceAccess access = (PlaybackSourceAccess) source;
                 episode = access.patch_getItemId();
                 if (episode != null && episode.isEmpty()) episode = null;
+                // Live TV has no seek bar and no episode: its item id is the channel name
+                // ("aniplus"), with no content id. Episodes have numeric ids (99565).
+                if (episode != null && !isEpisodeId(episode)) {
+                    Utils.logDebug("Bookmarks: not an episode, no bookmarks: " + episode
+                            + " (content " + access.patch_getContentId() + ")");
+                    episode = null;
+                }
                 String previous;
                 synchronized (Bookmarks.class) {
                     previous = playerEpisodes.get(player);
@@ -211,7 +228,14 @@ public final class Bookmarks {
         String raw = prefs == null ? null : prefs.getString(STORE_KEY, null);
         if (raw != null) {
             try {
-                read(new JSONObject(raw), episodes);
+                JSONObject root = new JSONObject(raw);
+                JSONArray stored = root.optJSONArray("episodes");
+                int before = stored == null ? 0 : stored.length();
+                read(root, episodes);
+                if (episodes.size() < before) {
+                    Utils.logInfo("Bookmarks: dropped " + (before - episodes.size()) + " stored entries (not episodes, or empty)");
+                    save();
+                }
             } catch (Throwable ex) {
                 Utils.logException("Bookmarks: stored data unreadable", ex);
             }
@@ -344,7 +368,9 @@ public final class Bookmarks {
         for (int i = 0; i < list.length(); i++) {
             JSONObject episode = list.getJSONObject(i);
             String id = episode.getString("id");
-            if (id.isEmpty()) continue;
+            // Only episodes: entries a live channel got before 2026-12-17 ("aniplus") are dropped,
+            // as no player can show or remove them any more.
+            if (!isEpisodeId(id)) continue;
             JSONArray seconds = episode.getJSONArray("seconds");
             Entry entry = map.get(id);
             boolean created = entry == null;

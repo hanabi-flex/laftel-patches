@@ -887,32 +887,45 @@ public final class PlayerOverlay {
         }
 
         /**
-         * The page's first two texts above the "에피소드" title (series title and episode, viewtree-2
-         * P1), joined; null when there are none. Only a readable name for backup files.
+         * The page's two topmost texts above the "에피소드" header: the work's name and the
+         * episode title ("야생의 라스트 보스가 나타났다! 2기 · 14화 …"). Sorted by screen position:
+         * React Native's child order is not the drawing order (bm-3: the comment row came first).
+         * Null when there are none. Only a readable name for backup files.
          */
         private static String pageLabel(View scroll, View title) {
             int[] titleAt = new int[2];
             title.getLocationInWindow(titleAt);
+            List<int[]> places = new ArrayList<>();
             List<String> texts = new ArrayList<>();
-            collectPageTexts(scroll, titleAt[1], texts);
+            collectPageTexts(scroll, titleAt[1], places, texts);
             if (texts.isEmpty()) return null;
-            return texts.size() == 1 ? texts.get(0) : texts.get(0) + " · " + texts.get(1);
+            Integer[] order = new Integer[texts.size()];
+            for (int i = 0; i < order.length; i++) order[i] = i;
+            java.util.Arrays.sort(order, (a, b) -> places.get(a)[1] != places.get(b)[1]
+                    ? Integer.compare(places.get(a)[1], places.get(b)[1])
+                    : Integer.compare(places.get(a)[0], places.get(b)[0]));
+            String first = texts.get(order[0]);
+            return order.length == 1 ? first : first + " · " + texts.get(order[1]);
         }
 
-        private static void collectPageTexts(View view, int above, List<String> out) {
-            if (out.size() >= 2 || view.getVisibility() != View.VISIBLE) return;
+        /** Texts laid out above window y, with their window positions; at most 200. */
+        private static void collectPageTexts(View view, int above, List<int[]> places, List<String> out) {
+            if (out.size() >= 200 || view.getVisibility() != View.VISIBLE) return;
             if (view instanceof TextView) {
                 CharSequence text = ((TextView) view).getText();
                 if (text == null || text.toString().trim().isEmpty()) return;
                 int[] at = new int[2];
                 view.getLocationInWindow(at);
-                if (at[1] < above) out.add(text.toString().trim());
+                if (at[1] < above) {
+                    places.add(at);
+                    out.add(text.toString().trim());
+                }
                 return;
             }
             if (view instanceof ViewGroup) {
                 ViewGroup group = (ViewGroup) view;
-                for (int i = 0; i < group.getChildCount() && out.size() < 2; i++) {
-                    collectPageTexts(group.getChildAt(i), above, out);
+                for (int i = 0; i < group.getChildCount() && out.size() < 200; i++) {
+                    collectPageTexts(group.getChildAt(i), above, places, out);
                 }
             }
         }
