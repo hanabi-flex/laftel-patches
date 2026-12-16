@@ -12,9 +12,9 @@ private const val SUBTITLE_PATCH_NAME = "Subtitle button"
 @Suppress("unused")
 val subtitleButtonPatch = patch(
     name = SUBTITLE_PATCH_NAME,
-    description = "Adds a subtitle on/off button at the top right of the full screen player, left of the top bar icons (lock, or cast when shown), for episodes with subtitles. " +
-        "It picks \"off\" or the previous subtitle in the app's own subtitle menu. It can be turned off in Patch settings. " +
-        "Also disables CodePush over-the-air updates so the patch settings row stays in use.",
+    description = "자막이 있는 에피소드에서 가로 전체 화면 플레이어의 오른쪽 위 아이콘(잠금, 전송 버튼이 있으면 전송) 왼쪽에 자막 켬·끔 버튼을 추가합니다. " +
+        "누르면 라프텔의 자막 메뉴에서 '끄기' 또는 직전에 켜져 있던 자막을 골라 줍니다. 패치 설정에서 끌 수 있습니다. " +
+        "패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
     // Off by default: draws over the app's own player controls and taps its menu for you.
     default = false,
 ) {

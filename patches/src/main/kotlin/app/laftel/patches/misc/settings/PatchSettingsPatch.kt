@@ -119,11 +119,11 @@ internal val patchSettingsPatch = patch {
 @Suppress("unused")
 val patchSettingsScreenPatch = patch(
     name = "Patch settings",
-    description = "Replaces the open source licenses row in Settings with a patch settings screen " +
-        "that shows the applied patches and switches for patch features. " +
-        "Its license row opens the app's own license screen through the inventory/shorts link, " +
-        "so that link no longer opens My shorts. " +
-        "Also disables CodePush over-the-air updates so the patched settings row stays in use.",
+    description = "설정의 '오픈소스 라이센스' 항목을 '패치 설정'으로 바꿉니다. " +
+        "패치 설정 화면에서 적용된 패치를 확인하고 기능을 켜고 끌 수 있습니다. " +
+        "패치 설정 안의 '오픈소스 라이센스' 항목은 라프텔의 라이센스 화면을 엽니다. " +
+        "이를 위해 나의 보관함의 루프 화면으로 가는 외부 링크가 라이센스 화면으로 바뀝니다. " +
+        "패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
     // Side effect: no CodePush OTA updates. Patches with switches add this screen themselves.
     default = false,
 ) {

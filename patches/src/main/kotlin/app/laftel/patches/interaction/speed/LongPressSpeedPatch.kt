@@ -57,10 +57,10 @@ private const val SPEED_BOOST_SETTING = "speed_boost"
 @Suppress("unused")
 val longPressSpeedPatch = patch(
     name = "Long press speed",
-    description = "Lets you change the speed of the video player's press-and-hold speed-up, " +
-        "or turn it off, in Patch settings, and adds a button to turn it on and off in the full screen player. " +
-        "Episodes that do not allow speed control are not affected. " +
-        "Also disables CodePush over-the-air updates so the edited bundle stays in use.",
+    description = "플레이어를 길게 눌러 빨리 재생하는 기능의 배속을 패치 설정에서 바꾸거나 기능을 끌 수 있게 하고, " +
+        "가로 전체 화면 플레이어에 이 기능을 켜고 끄는 스위치를 추가합니다. " +
+        "재생 속도를 바꿀 수 없는 에피소드에는 적용되지 않습니다. " +
+        "패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
     // Off by default: app-wide side effect (no OTA updates).
     default = false,
 ) {

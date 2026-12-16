@@ -131,7 +131,8 @@
   - `bytecodePatch`, `resourcePatch`, `rawResourcePatch`, `fingerprint { }` DSL, `get(path)`는 deprecated이므로 쓰지 않습니다.
 - 사용자에게 보이는 패치는 `@Suppress("unused") val fooBarPatch = patch(name = "Foo bar", description = "Does X.")`로 선언합니다.
   - 이름은 동작을 나타내는 sentence case로 씁니다.
-  - 설명은 3인칭 현재형으로 쓰고 마침표로 끝냅니다.
+  - 설명은 한국어로, "~합니다." 형태의 현재형 문장으로 씁니다 (사용자 지정, 2026-12-16: 사용자 대부분이 한국어 사용자). Morphe Manager와 `PATCHES.md`에 그대로 보입니다. 앱 화면의 용어(패치 설정, 나의 보관함, 루프, 가로 전체 화면, 에피소드 등)를 그대로 쓰고, CodePush·딥링크 같은 개발 용어는 풀어 씁니다. 옵션의 `title`/`description`도 같습니다.
+  - 패치 이름(`name`)은 영어로 둡니다. 사용자의 저장된 선택과 `-Include`가 이름으로 패치를 찾습니다.
 - 내부 배관용 패치는 이름 없이 `patch { }`로 만들고 `dependsOn`으로만 끌어옵니다. UI에 표시되지 않습니다.
 - 확장 코드를 호출하는 패치는 반드시 `dependsOn(sharedExtensionPatch)`를 선언합니다. 이 패치가 `extensions/extension.mpe`를 병합하고 Context를 주입합니다.
 - 옵션 팩토리의 첫 인자는 `key`입니다. 예: `booleanOption(key = "...", default = true, title = "...")`. 문서 예제의 `name =`은 2.9.0에서 컴파일되지 않습니다.

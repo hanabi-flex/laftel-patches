@@ -24,10 +24,10 @@ private const val EXTENSION_CLASS = "Lapp/laftel/extension/moment/MomentTrim;"
 @Suppress("unused")
 val momentTrimButtonsPatch = patch(
     name = PATCH_NAME,
-    description = "Adds buttons to the moment editor that move the start or end of the clip by 1 second, " +
-        "and a switch that pauses the timeline's edge auto-scroll while dragging a handle. " +
-        "Experimental: they drag the app's own handles, so they may miss now and then. " +
-        "Also disables CodePush over-the-air updates so the patch settings row stays in use.",
+    description = "모먼트 만들기 화면에 구간의 시작과 끝을 1초씩 옮기는 버튼과, " +
+        "손잡이를 드래그하는 동안 타임라인 가장자리 자동 스크롤을 멈추는 스위치를 추가합니다. " +
+        "실험적 기능입니다. 라프텔의 손잡이를 대신 끌어 주는 방식이라 가끔 빗나갈 수 있습니다. " +
+        "패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
     // Off by default: experimental, works by injecting touches.
     default = false,
 ) {
