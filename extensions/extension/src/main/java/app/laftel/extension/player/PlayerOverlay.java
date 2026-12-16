@@ -38,7 +38,11 @@ import app.laftel.extension.shared.Utils;
  *   <li>The layer's alpha follows the controller's fade.</li>
  *   <li>Touches outside the buttons are not consumed and reach the app as before.</li>
  * </ul>
- * Evidence: docs/analysis/findings/2026-12-15-player-controls-feasibility.md §8.
+ * On the portrait player page the seek buttons (separate setting) sit in the empty space below
+ * the page's "에피소드" list, follow the page's scrolling, and hide while something covers that
+ * space (comment window, drawer, dialogs) or the space is not empty.
+ * Evidence: docs/analysis/findings/2026-12-15-player-controls-feasibility.md §8,
+ * docs/analysis/findings/2026-12-16-moment-trim-and-portrait-seek.md §2.
  */
 @SuppressWarnings("unused")
 public final class PlayerOverlay {
@@ -50,6 +54,8 @@ public final class PlayerOverlay {
      */
     private static final String ANCHOR_DESCRIPTION = "에피소드";
     private static final String ANCHOR_SIBLING_DESCRIPTION = "다음 화";
+    /** Section title above the episode list on the portrait player page. */
+    private static final String PAGE_EPISODES_TITLE = "에피소드";
 
     private static final List<WeakReference<View>> players = new ArrayList<>();
 
@@ -175,6 +181,17 @@ public final class PlayerOverlay {
         private final LinearLayout bottomRight;
         /** In the top bar, ending left of its icons (lock, ⋮) and starting after the title. */
         private final LinearLayout topRight;
+        /** Below the episode list of the portrait player page. */
+        private final LinearLayout portraitRow;
+        /** A portrait player is on screen: placement is checked on every frame (page scrolling). */
+        private boolean portraitWatch;
+        private WeakReference<View> portraitList = new WeakReference<>(null);
+        private WeakReference<View> portraitTitle = new WeakReference<>(null);
+        private WeakReference<View> portraitScroll = new WeakReference<>(null);
+        private int portraitGeometry;
+        private long portraitCheckedAt;
+        private String portraitHidReason;
+        private static final long PORTRAIT_RECHECK_MS = 300;
 
         /** The player that the buttons act on, while they are shown. */
         private WeakReference<View> activePlayer = new WeakReference<>(null);
@@ -269,6 +286,13 @@ public final class PlayerOverlay {
             layer.addView(topRight, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
+            portraitRow = new LinearLayout(context);
+            portraitRow.setOrientation(LinearLayout.HORIZONTAL);
+            portraitRow.setGravity(Gravity.CENTER_VERTICAL);
+            portraitRow.setVisibility(View.GONE);
+            layer.addView(portraitRow, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             buildButtons();
 
             content.addView(layer, new FrameLayout.LayoutParams(
@@ -292,9 +316,13 @@ public final class PlayerOverlay {
             bottomLeft.removeAllViews();
             bottomRight.removeAllViews();
             topRight.removeAllViews();
+            portraitRow.removeAllViews();
             builtLayout = layoutKey();
             if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
-                SeekButtons.addButtons(bottomLeft, this::currentPlayer);
+                SeekButtons.addButtons(bottomLeft, this::currentPlayer, false);
+            }
+            if (SeekButtons.isAvailable() && SeekButtons.isPortraitOn()) {
+                SeekButtons.addButtons(portraitRow, this::currentPlayer, true);
             }
             holdSwitch = null;
             if (SpeedBoost.isPlayerButtonShown()) {
@@ -324,6 +352,14 @@ public final class PlayerOverlay {
         @Override
         public boolean onPreDraw() {
             try {
+                if (portraitWatch) {
+                    // The page scrolls and sheets slide in without a layout pass.
+                    long now = android.os.SystemClock.uptimeMillis();
+                    if (portraitGeometry() != portraitGeometry || now - portraitCheckedAt >= PORTRAIT_RECHECK_MS) {
+                        update();
+                    }
+                    return true;
+                }
                 if (layer.getVisibility() == View.VISIBLE) {
                     View a = anchor.get();
                     int leftWidth = shownWidth(bottomLeft);
@@ -360,8 +396,9 @@ public final class PlayerOverlay {
                 if (layoutKey() != builtLayout) buildButtons();
                 View player = null;
                 View found = null;
+                boolean pip = isInPictureInPicture();
                 if ((hasShownChild(bottomLeft) || hasShownChild(bottomRight) || hasShownChild(topRight))
-                        && !isInPictureInPicture()) {
+                        && !pip) {
                     player = fullScreenPlayer();
                     if (player != null) {
                         View cached = anchor.get();
@@ -374,9 +411,12 @@ public final class PlayerOverlay {
                     Utils.logDebug("Player overlay: full screen player without the episode controller row");
                 }
                 if (player == null || found == null) {
+                    if (!pip && updatePortrait()) return;
                     hide();
                     return;
                 }
+                portraitWatch = false;
+                portraitRow.setVisibility(View.GONE);
                 // The app's settings drawer stays mounted while closed; the controller under an
                 // open drawer may stay mounted too. The buttons must not draw over the drawer.
                 if (AppMenu.isDrawerOpen(root)) {
@@ -386,9 +426,7 @@ public final class PlayerOverlay {
                 }
                 activePlayer = new WeakReference<>(player);
                 anchor = new WeakReference<>(found);
-                if (content.getChildAt(content.getChildCount() - 1) != layer) {
-                    layer.bringToFront();
-                }
+                if (needsFront(content, layer)) layer.bringToFront();
                 if (!position(player, found)) {
                     // (Not when the rows are only empty: buttons that hide themselves, such as the
                     // subtitle button for an episode without subtitles.)
@@ -696,6 +734,351 @@ public final class PlayerOverlay {
             return view.getMeasuredWidth();
         }
 
+        // ---- portrait player page ----
+
+        /**
+         * Places the portrait row below the page's episode list. Returns false (the caller hides the
+         * layer) when there is no portrait player, no list, no free room, or the room is covered.
+         * Sets {@link #portraitWatch} while a portrait player is on screen.
+         */
+        private boolean updatePortrait() {
+            portraitWatch = false;
+            portraitCheckedAt = android.os.SystemClock.uptimeMillis();
+            if (portraitRow.getChildCount() == 0) return false;
+            View player = portraitPlayer();
+            if (player == null) return false;
+            portraitWatch = true;
+            View list = portraitList.get();
+            if (list == null || !isPortraitList(list)) list = findPortraitList(player);
+            portraitGeometry = portraitGeometry();
+            if (list == null) return portraitHidden("no episode list on the portrait page");
+            View title = portraitTitle.get();
+            View scroll = portraitScroll.get();
+            if (title == null || scroll == null) return false;
+
+            int[] layerAt = new int[2];
+            layer.getLocationInWindow(layerAt);
+            int[] playerAt = new int[2];
+            player.getLocationInWindow(playerAt);
+            int[] listAt = new int[2];
+            list.getLocationInWindow(listAt);
+            int[] titleAt = new int[2];
+            title.getLocationInWindow(titleAt);
+            int[] scrollAt = new int[2];
+            scroll.getLocationInWindow(scrollAt);
+
+            measure(portraitRow);
+            int width = contentWidth(portraitRow);
+            int height = portraitRow.getMeasuredHeight();
+            int left = titleAt[0];
+            int top = listAt[1] + list.getHeight() + dp(12);
+            int right = left + width;
+            int bottom = top + height;
+            int visibleTop = Math.max(scrollAt[1], playerAt[1] + player.getHeight());
+            int visibleBottom = Math.min(scrollAt[1] + scroll.getHeight(), root.getHeight() - bottomInset());
+            if (right > root.getWidth() - dp(4)) return portraitHidden("row wider than the page");
+            if (top < visibleTop || bottom > visibleBottom) return portraitHidden(null); // Scrolled away.
+            int[] rect = {left - dp(4), top - dp(4), right + dp(4), bottom + dp(4)};
+            if (isOccupied(scroll, list, rect)) return portraitHidden("room below the episode list is not empty");
+            int centerY = (top + bottom) / 2;
+            int[] xs = {left + dp(8), (left + right) / 2, right - dp(8)};
+            for (int x : xs) {
+                if (isCovered(scroll, x, centerY)) return portraitHidden("room below the episode list is covered");
+            }
+
+            bottomLeft.setVisibility(View.GONE);
+            bottomRight.setVisibility(View.GONE);
+            topRight.setVisibility(View.GONE);
+            hiddenForDrawer = false;
+            activePlayer = new WeakReference<>(player);
+            anchor = new WeakReference<>(list);
+            if (needsFront(content, layer)) layer.bringToFront();
+            if (portraitRow.getVisibility() != View.VISIBLE) portraitRow.setVisibility(View.VISIBLE);
+            portraitRow.setTranslationX(left - layerAt[0]);
+            portraitRow.setTranslationY(top - layerAt[1]);
+            layer.setAlpha(1f);
+            if (layer.getVisibility() != View.VISIBLE) {
+                layer.setVisibility(View.VISIBLE);
+                portraitHidReason = null;
+                Utils.logDebug("Player overlay: portrait row shown");
+            }
+            return true;
+        }
+
+        /** Logs why the portrait row is hidden, once per reason (null: no log). Returns false. */
+        private boolean portraitHidden(String reason) {
+            if (reason != null && !reason.equals(portraitHidReason)) {
+                portraitHidReason = reason;
+                Utils.logDebug("Player overlay: " + reason);
+            }
+            return false;
+        }
+
+        /** Window positions the portrait placement depends on, to notice scrolling. */
+        private int portraitGeometry() {
+            View list = portraitList.get();
+            int[] at = new int[2];
+            if (list != null && list.isAttachedToWindow()) list.getLocationInWindow(at);
+            return java.util.Arrays.hashCode(new int[]{at[0], at[1], list == null ? 0 : list.getHeight(),
+                    root.getWidth(), root.getHeight()});
+        }
+
+        /** A player in this portrait window that spans its width (the player page), or null. */
+        private View portraitPlayer() {
+            int width = root.getWidth();
+            int height = root.getHeight();
+            if (width == 0 || width >= height) return null;
+            for (View player : attachedPlayers()) {
+                if (player.getRootView() != root || !player.isShown()) continue;
+                if (player.getWidth() >= width - 2 && player.getHeight() > 0 && player.getHeight() < height * 0.6f) {
+                    return player;
+                }
+            }
+            return null;
+        }
+
+        private boolean isPortraitList(View list) {
+            View title = portraitTitle.get();
+            View scroll = portraitScroll.get();
+            return list.isAttachedToWindow() && list.isShown() && title != null && title.isShown()
+                    && scroll != null && scroll.isShown() && title instanceof TextView
+                    && PAGE_EPISODES_TITLE.contentEquals(((TextView) title).getText().toString().trim());
+        }
+
+        /** The navigation bar / gesture area height at the bottom of the window. The page runs under it. */
+        private int bottomInset() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.M) return 0;
+            android.view.WindowInsets insets = root.getRootWindowInsets();
+            if (insets == null) return 0;
+            int bottom = insets.getSystemWindowInsetBottom();
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                bottom = Math.max(bottom, insets.getMandatorySystemGestureInsets().bottom);
+            }
+            return bottom;
+        }
+
+        /**
+         * The page's episode list: a horizontal scroll view starting just below a "에피소드" text,
+         * both inside the same vertical scroll view (the page), which starts right below the player
+         * (not a screen further back in the stack). Remembers the title and the page.
+         * Evidence: S8 dump, player [0,0..656], page ScrollView [0,656][1080,2340].
+         */
+        private View findPortraitList(View player) {
+            List<View> titles = new ArrayList<>();
+            collectTexts(root, PAGE_EPISODES_TITLE, titles);
+            int[] playerAt = new int[2];
+            player.getLocationInWindow(playerAt);
+            int playerBottom = playerAt[1] + player.getHeight();
+            for (View title : titles) {
+                View scroll = verticalScrollAncestor(title);
+                if (scroll == null) continue;
+                int[] scrollAt = new int[2];
+                scroll.getLocationInWindow(scrollAt);
+                if (Math.abs(scrollAt[1] - playerBottom) > dp(8)) continue;
+                int[] titleAt = new int[2];
+                title.getLocationInWindow(titleAt);
+                int titleBottom = titleAt[1] + title.getHeight();
+                View list = findHorizontalList(scroll, titleAt[0], titleBottom, titleBottom + dp(40));
+                if (list != null) {
+                    portraitTitle = new WeakReference<>(title);
+                    portraitScroll = new WeakReference<>(scroll);
+                    portraitList = new WeakReference<>(list);
+                    return list;
+                }
+            }
+            portraitList = new WeakReference<>(null);
+            return null;
+        }
+
+        private void collectTexts(View view, String expected, List<View> out) {
+            if (view == layer || view.getVisibility() != View.VISIBLE) return;
+            if (view instanceof TextView) {
+                CharSequence text = ((TextView) view).getText();
+                if (text != null && expected.contentEquals(text.toString().trim()) && view.isShown()) out.add(view);
+                return;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) collectTexts(group.getChildAt(i), expected, out);
+            }
+        }
+
+        private static View verticalScrollAncestor(View view) {
+            ViewParent parent = view.getParent();
+            while (parent instanceof View) {
+                if (parent instanceof android.widget.ScrollView) return (View) parent;
+                parent = parent.getParent();
+            }
+            return null;
+        }
+
+        /** A shown horizontal scroll view whose top is within [minTop, maxTop] and that starts at or before x. */
+        private View findHorizontalList(View view, int x, int minTop, int maxTop) {
+            if (view.getVisibility() != View.VISIBLE) return null;
+            if (view instanceof android.widget.HorizontalScrollView && view.isShown()) {
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                if (at[1] >= minTop && at[1] <= maxTop && at[0] <= x) return view;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View hit = findHorizontalList(group.getChildAt(i), x, minTop, maxTop);
+                    if (hit != null) return hit;
+                }
+            }
+            return null;
+        }
+
+        /**
+         * Whether page content other than the list is drawn within rect {left, top, right, bottom}
+         * (window): text, images, clickable views and childless views with a background. Containers
+         * that only paint the page background do not count.
+         */
+        private boolean isOccupied(View scroll, View list, int[] rect) {
+            int[] at = new int[2];
+            scroll.getLocationInWindow(at);
+            // getLocationInWindow includes the scroll view's own translation; occupies() adds it again.
+            return occupies(scroll, list, at[0] - scroll.getLeft() - scroll.getTranslationX(),
+                    at[1] - scroll.getTop() - scroll.getTranslationY(), rect, true);
+        }
+
+        /** (parentX, parentY): window position of view's parent content origin. */
+        private boolean occupies(View view, View list, float parentX, float parentY, int[] rect, boolean isRoot) {
+            if (view == list || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return false;
+            float x = parentX + view.getLeft() + view.getTranslationX();
+            float y = parentY + view.getTop() + view.getTranslationY();
+            if (x >= rect[2] || y >= rect[3] || x + view.getWidth() <= rect[0] || y + view.getHeight() <= rect[1]) {
+                return false;
+            }
+            boolean group = view instanceof ViewGroup && ((ViewGroup) view).getChildCount() > 0;
+            if (!isRoot) {
+                if (view instanceof TextView && hasAnyText(view, 0)) return true;
+                if (view instanceof android.widget.ImageView && ((android.widget.ImageView) view).getDrawable() != null) return true;
+                if (view.isClickable()) return true;
+                if (!group && paints(view)) return true;
+            }
+            if (group) {
+                ViewGroup g = (ViewGroup) view;
+                float childX = x - view.getScrollX();
+                float childY = y - view.getScrollY();
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    if (occupies(g.getChildAt(i), list, childX, childY, rect, false)) return true;
+                }
+            }
+            return false;
+        }
+
+        /**
+         * Whether the topmost drawn view at window (x, y) is drawn over the page: a comment or
+         * "더 보기" sheet (always mounted, slid below the window while closed), the ⋮ drawer's dim
+         * (alpha 0 while closed), a dialog. A view drawn before the page (a background block behind
+         * the transparent scroll view) does not count.
+         */
+        private boolean isCovered(View page, int x, int y) {
+            View hit = hitTest(root, x, y, 0, 0);
+            if (hit == null || isDescendant(hit, page) || isDescendant(page, hit)) return false;
+            // Lowest common ancestor and the two branches below it.
+            View pageBranch = page;
+            for (ViewParent parent = page.getParent(); parent instanceof ViewGroup; parent = parent.getParent()) {
+                ViewGroup group = (ViewGroup) parent;
+                View hitBranch = branchUnder(hit, group);
+                if (hitBranch != null) {
+                    return drawingPosition(group, hitBranch) > drawingPosition(group, pageBranch);
+                }
+                pageBranch = group;
+            }
+            return true;
+        }
+
+        /** The child of group that contains view, or null if view is not inside group. */
+        private static View branchUnder(View view, ViewGroup group) {
+            View current = view;
+            while (current != null) {
+                ViewParent parent = current.getParent();
+                if (parent == group) return current;
+                current = parent instanceof View ? (View) parent : null;
+            }
+            return null;
+        }
+
+        /** Position of child in group's drawing order. */
+        private static int drawingPosition(ViewGroup group, View child) {
+            int index = group.indexOfChild(child);
+            int[] order = drawingOrder(group);
+            for (int position = 0; position < order.length; position++) {
+                if (order[position] == index) return position;
+            }
+            return index;
+        }
+
+        /**
+         * Child indices in the order the group draws them: by Z (elevation, translationZ) first,
+         * then the group's custom drawing order (React Native zIndex), else index order.
+         * Some groups' drawing-order overrides throw when custom order is off (ViewPager); then
+         * the index order is used.
+         */
+        private static int[] drawingOrder(ViewGroup group) {
+            int count = group.getChildCount();
+            Integer[] order = new Integer[count];
+            for (int i = 0; i < count; i++) order[i] = i;
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                try {
+                    for (int position = 0; position < count; position++) {
+                        int index = group.getChildDrawingOrder(position);
+                        if (index < 0 || index >= count) throw new IllegalStateException("bad order");
+                        order[position] = index;
+                    }
+                } catch (Throwable ex) {
+                    for (int i = 0; i < count; i++) order[i] = i;
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.LOLLIPOP) {
+                // Stable sort keeps the drawing order among equal Z.
+                java.util.Arrays.sort(order, (a, b) -> Float.compare(group.getChildAt(a).getZ(), group.getChildAt(b).getZ()));
+            }
+            int[] result = new int[count];
+            for (int i = 0; i < count; i++) result[i] = order[i];
+            return result;
+        }
+
+        /** The topmost view that paints something at window (x, y); (parentX, parentY) as in occupies. */
+        private View hitTest(View view, int x, int y, float parentX, float parentY) {
+            if (view == layer || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
+            float left = view == root ? 0 : parentX + view.getLeft() + view.getTranslationX();
+            float top = view == root ? 0 : parentY + view.getTop() + view.getTranslationY();
+            if (x < left || y < top || x >= left + view.getWidth() || y >= top + view.getHeight()) return null;
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                float childX = left - view.getScrollX();
+                float childY = top - view.getScrollY();
+                int[] order = drawingOrder(group);
+                for (int position = order.length - 1; position >= 0; position--) {
+                    View hit = hitTest(group.getChildAt(order[position]), x, y, childX, childY);
+                    if (hit != null) return hit;
+                }
+            }
+            return paints(view) || (view instanceof TextView && hasAnyText(view, 0)) ? view : null;
+        }
+
+        private static boolean paints(View view) {
+            android.graphics.drawable.Drawable background = view.getBackground();
+            if (background != null && background.getOpacity() != android.graphics.PixelFormat.TRANSPARENT) return true;
+            if (view instanceof android.widget.ImageView) return ((android.widget.ImageView) view).getDrawable() != null;
+            return view instanceof android.view.SurfaceView || view instanceof android.view.TextureView;
+        }
+
+        /** Whether view is ancestor itself or inside it. */
+        private static boolean isDescendant(View view, View ancestor) {
+            View current = view;
+            while (current != null) {
+                if (current == ancestor) return true;
+                ViewParent parent = current.getParent();
+                current = parent instanceof View ? (View) parent : null;
+            }
+            return false;
+        }
+
         /**
          * The free part of the anchor's line for the right row, in window x: {last right, end}.
          * The end is the left edge of the full screen button: an icon button (no text) at least
@@ -872,6 +1255,20 @@ public final class PlayerOverlay {
             if (getAlpha() < 0.5f) return false;
             return super.dispatchTouchEvent(event);
         }
+    }
+
+    /**
+     * Whether layer should be brought to the front: a view other than one of the patch overlays
+     * is above it. Two overlays never swap places (each swap is a layout pass for both).
+     */
+    public static boolean needsFront(ViewGroup content, View layer) {
+        for (int i = content.getChildCount() - 1; i >= 0; i--) {
+            View child = content.getChildAt(i);
+            if (child == layer) return false;
+            Object tag = child.getTag();
+            if (tag == null || !tag.getClass().getName().startsWith("app.laftel.extension.")) return true;
+        }
+        return false;
     }
 
     static Activity activityOf(Context context) {

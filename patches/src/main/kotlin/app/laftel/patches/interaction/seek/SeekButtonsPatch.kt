@@ -13,7 +13,8 @@ private const val PATCH_NAME = "Seek buttons"
 val seekButtonsPatch = patch(
     name = PATCH_NAME,
     description = "Adds buttons that move the video 1 second or 1 frame back and forward " +
-        "at the bottom left of the full screen player. They can be turned off in Patch settings. " +
+        "at the bottom left of the full screen player and below the episode list of the portrait player. " +
+        "Each can be turned off in Patch settings. " +
         "Also disables CodePush over-the-air updates so the patch settings row stays in use.",
     // Off by default: draws over the app's own player controls, and no OTA updates.
     default = false,

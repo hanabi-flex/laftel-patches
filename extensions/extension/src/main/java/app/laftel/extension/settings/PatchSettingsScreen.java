@@ -435,6 +435,11 @@ final class PatchSettingsScreen {
                             "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초(s), 1프레임(f) 앞뒤로 이동하는 버튼을 둡니다. "
                                     + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
                             SeekButtons.isOn(), SeekButtons::setOn));
+                    player.addView(instantSwitchRow("세로 화면 초·프레임 이동 버튼",
+                            "세로 플레이어 화면에서 에피소드 목록 아래 빈 공간에 같은 버튼을 둡니다. "
+                                    + "화면을 스크롤하면 따라 움직이고, 댓글 창이나 메뉴가 열려 있거나 "
+                                    + "목록 아래가 비어 있지 않으면 숨깁니다.",
+                            SeekButtons.isPortraitOn(), SeekButtons::setPortraitOn));
                     player.addView(readoutRow());
                 }
                 if (SpeedBoost.isAvailable()) {
