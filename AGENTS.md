@@ -17,7 +17,7 @@
 | 필수 환경 | **JDK 21**, **Android SDK** (`platforms;android-37.0`, `build-tools;36.0.0`). 확장 모듈이 AGP로 빌드되므로 SDK가 없으면 빌드 불가 |
 | 네임스페이스 | Gradle group / Kotlin 패키지 `app.laftel`, 확장 Java 패키지 `app.laftel.extension` |
 | 구현된 패치 | `Hide Loop`, `Patch settings`, `Library tab`, `Tab order` (모두 `default = false`). 내부 패치: CodePush 고정, 런타임 번들 |
-| 저장소 | https://github.com/hanabi-flex/laftel-patches (Private), 작업 브랜치 `dev` (§7.1) |
+| 저장소 | https://github.com/hanabi-flex/laftel-patches (Public), 작업 브랜치 `dev` (§7.1) |
 
 대상 앱의 상세 프로파일은 [docs/analysis/laftel-3.124.0.md](docs/analysis/laftel-3.124.0.md)에 있습니다. 패치 작업 전에 반드시 읽으세요.
 
@@ -234,7 +234,7 @@
 
 | 항목 | 값 |
 |---|---|
-| 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Private**). 기본 브랜치 `dev`. `main`은 아직 없습니다 |
+| 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Public**, 2026-12-16 전환). 기본 브랜치 `dev`. `main`은 안정 릴리스용 (첫 프리 릴리스 `v1.0.0-dev.1`) |
 | 커밋 작성자 | 저장소 로컬 `user.name`/`user.email`(GitHub noreply)로 설정돼 있습니다. 바꾸거나 전역 설정을 만들지 않습니다 |
 | GitHub CLI | `C:\Program Files\GitHub CLI\gh.exe`. 설치 전에 열린 셸에는 PATH가 없을 수 있으니 전체 경로로 부릅니다. 로그인과 토큰 범위는 `gh auth status`로 확인합니다 |
 | GitHub Actions | 저장소 설정에서 **꺼져 있습니다** (2026-12-15). 켜는 것은 사용자가 요청할 때만 합니다 |
