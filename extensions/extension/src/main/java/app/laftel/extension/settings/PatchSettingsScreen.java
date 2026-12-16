@@ -43,6 +43,8 @@ import java.util.Set;
 
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.player.BookmarkBackup;
+import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
@@ -473,6 +475,11 @@ final class PatchSettingsScreen {
                 }
             }
 
+            // Playback bookmarks.
+            if (Bookmarks.isAvailable()) {
+                buildBookmarkSection(section(list, "재생 위치 북마크"));
+            }
+
             // Moment editor buttons.
             if (MomentTrim.isAvailable()) {
                 LinearLayout moment = section(list, "모먼트 만들기");
@@ -504,6 +511,51 @@ final class PatchSettingsScreen {
             footer.setPadding(dp(16), dp(16), dp(16), 0);
             footer.setLineSpacing(0, 1.3f);
             list.addView(footer);
+        }
+
+        /** Keeps the backup listener while the screen is open (BookmarkBackup holds it weakly). */
+        BookmarkBackup.Listener bookmarkListener;
+
+        private void buildBookmarkSection(LinearLayout body) {
+            body.addView(instantSwitchRow("북마크 버튼",
+                    "플레이어 위에 북마크 버튼을 띄웁니다. 짧게 누르면 지금 재생 위치(초 단위)를 북마크하고, "
+                            + "길게 누르면 마지막으로 추가한 북마크를 지웁니다. 끌어서 플레이어 안 원하는 곳으로 옮길 수 있습니다. "
+                            + "가로 전체 화면 위쪽(자막 버튼 왼쪽)과 세로 화면 북마크 목록의 '북마크' 스위치로도 켜고 끕니다.",
+                    Bookmarks.isButtonOn(), Bookmarks::setButtonOn));
+            body.addView(instantSwitchRow("세로 화면 북마크 목록",
+                    "세로 플레이어 화면의 에피소드 목록 아래에 이 에피소드의 북마크를 보여 줍니다. "
+                            + "누르면 그 위치로 이동하고, 길게 누르면 이동한 뒤 모먼트 만들기를 엽니다"
+                            + "(모먼트를 만들 수 없는 에피소드에서는 아무것도 하지 않습니다). ✕를 누르면 지웁니다.",
+                    Bookmarks.isPortraitListOn(), Bookmarks::setPortraitListOn));
+            body.addView(instantSwitchRow("모먼트 만들기 화면에 표시",
+                    "모먼트 만들기 화면의 구간 막대 아래에 이 에피소드의 북마크 시간을 보여 줍니다(보기 전용).",
+                    Bookmarks.isMomentOn(), Bookmarks::setMomentOn));
+
+            TextView countView = text("", 15, palette.textTertiary, regular);
+            LinearLayout countRow = new LinearLayout(activity);
+            countRow.setOrientation(LinearLayout.HORIZONTAL);
+            countRow.setGravity(Gravity.CENTER_VERTICAL);
+            countRow.setPadding(dp(16), dp(14), dp(16), dp(14));
+            countRow.setMinimumHeight(dp(52));
+            countRow.addView(text("저장된 북마크", 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            countRow.addView(countView);
+            body.addView(countRow);
+            Runnable showCount = () -> {
+                int[] counts = Bookmarks.counts();
+                countView.setText(counts[1] == 0 ? "없음" : "에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개");
+            };
+            showCount.run();
+            refreshers.add(showCount);
+            bookmarkListener = () -> Utils.runOnMainThread(this::refreshAll);
+            BookmarkBackup.setListener(bookmarkListener);
+
+            body.addView(linkRow("JSON 복사", () -> BookmarkBackup.copyToClipboard(activity)));
+            body.addView(linkRow("붙여넣은 JSON으로 복원", () -> BookmarkBackup.pasteFromClipboard(activity)));
+            body.addView(linkRow("JSON 파일로 내보내기", () -> BookmarkBackup.exportFile(activity)));
+            body.addView(linkRow("JSON 파일에서 불러오기", () -> BookmarkBackup.importFile(activity)));
+            body.addView(note("북마크는 에피소드마다 따로 저장됩니다. 복원은 지금 북마크에 합치며 지우지 않습니다. "
+                    + "앱을 지우거나 데이터를 삭제하면 북마크도 지워지니 미리 백업해 두세요."));
         }
 
         private LinearLayout section(LinearLayout list, String title) {

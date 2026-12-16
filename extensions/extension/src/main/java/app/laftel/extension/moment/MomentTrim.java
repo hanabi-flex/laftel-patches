@@ -34,6 +34,7 @@ import java.util.List;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
+import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
 
@@ -148,7 +149,7 @@ public final class MomentTrim {
 
     private static void track(View clip) {
         try {
-            if (!isAvailable()) return;
+            if (!isAvailable() && !Bookmarks.isAvailable()) return;
             synchronized (clips) {
                 clips.add(new WeakReference<>(clip));
             }
@@ -219,7 +220,7 @@ public final class MomentTrim {
      * window, about 16:9 (device dump: 960x540 in a 1080 wide window). Feed and loop clips fill
      * the screen, so the tree is not scanned for the editor while they play.
      */
-    private static boolean hasEditorPreview(View root) {
+    public static boolean hasEditorPreview(View root) {
         synchronized (clips) {
             java.util.Iterator<WeakReference<View>> it = clips.iterator();
             while (it.hasNext()) {
@@ -248,7 +249,11 @@ public final class MomentTrim {
         private final ViewGroup content;
         private final FrameLayout layer;
         private final LinearLayout panel;
+        /** The trim buttons row (Moment trim buttons patch). */
+        private final LinearLayout trimRow;
         private final TextView edgeSwitch;
+        /** The episode's playback bookmarks (Playback bookmarks patch), display only. */
+        private final TextView bookmarkRow;
         private final float density;
         private final int touchSlop;
 
@@ -290,6 +295,7 @@ public final class MomentTrim {
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setGravity(Gravity.CENTER_HORIZONTAL);
             LinearLayout row = new LinearLayout(context);
+            trimRow = row;
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.addView(label(context, "시작"));
@@ -321,6 +327,23 @@ public final class MomentTrim {
             switchParams.topMargin = dp(6);
             panel.addView(edgeSwitch, switchParams);
             refreshSwitch();
+            bookmarkRow = new TextView(context);
+            bookmarkRow.setTextColor(0xFFFFFFFF);
+            bookmarkRow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            bookmarkRow.setLineSpacing(0, 1.2f);
+            bookmarkRow.setGravity(Gravity.CENTER);
+            bookmarkRow.setMaxLines(3);
+            bookmarkRow.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            bookmarkRow.setPadding(dp(12), dp(6), dp(12), dp(6));
+            GradientDrawable bookmarkShape = new GradientDrawable();
+            bookmarkShape.setColor(0xE6333333);
+            bookmarkShape.setCornerRadius(14 * density);
+            bookmarkRow.setBackground(bookmarkShape);
+            bookmarkRow.setVisibility(View.GONE);
+            LinearLayout.LayoutParams bookmarkParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            bookmarkParams.topMargin = dp(8);
+            panel.addView(bookmarkRow, bookmarkParams);
             layer.addView(panel, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
@@ -375,12 +398,15 @@ public final class MomentTrim {
                     dispose();
                     return;
                 }
-                Editor editor = isOn() && hasEditorPreview(root) ? readEditor() : null;
+                boolean trim = isAvailable() && isOn();
+                String bookmarks = bookmarkText();
+                Editor editor = (trim || bookmarks != null) && hasEditorPreview(root) ? readEditor() : null;
                 geometry = currentGeometry();
                 if (editor == null) {
                     hide();
                     return;
                 }
+                showRows(trim, bookmarks);
                 place(editor);
             } catch (Throwable ex) {
                 Utils.logException("Moment trim: update failure", ex);
@@ -391,6 +417,39 @@ public final class MomentTrim {
         private void hide() {
             if (layer.getVisibility() != View.GONE) layer.setVisibility(View.GONE);
             setFilterActive(false);
+        }
+
+        /**
+         * The bookmarks line for the editor, or null when it is not shown: the episode is the one
+         * the player page below the editor last loaded (the editor is opened from it).
+         */
+        private String bookmarkText() {
+            if (!Bookmarks.isAvailable() || !Bookmarks.isMomentOn()) return null;
+            String summary = Bookmarks.summary(Bookmarks.lastPlayedEpisode());
+            return summary == null ? null : "북마크  " + summary;
+        }
+
+        private void showRows(boolean trim, String bookmarks) {
+            int trimVisibility = trim ? View.VISIBLE : View.GONE;
+            if (trimRow.getVisibility() != trimVisibility) trimRow.setVisibility(trimVisibility);
+            if (edgeSwitch.getVisibility() != trimVisibility) edgeSwitch.setVisibility(trimVisibility);
+            if (bookmarks == null) {
+                if (bookmarkRow.getVisibility() != View.GONE) bookmarkRow.setVisibility(View.GONE);
+            } else {
+                bookmarkRow.setMaxWidth(root.getWidth() - dp(32));
+                if (!bookmarks.contentEquals(bookmarkRow.getText())) {
+                    bookmarkRow.setText(bookmarks);
+                    bookmarkRow.setContentDescription(bookmarks);
+                }
+                if (bookmarkRow.getVisibility() != View.VISIBLE) bookmarkRow.setVisibility(View.VISIBLE);
+            }
+            // (Only the bookmark line: no top margin above it.)
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) bookmarkRow.getLayoutParams();
+            int margin = trim ? dp(8) : 0;
+            if (params.topMargin != margin) {
+                params.topMargin = margin;
+                bookmarkRow.setLayoutParams(params);
+            }
         }
 
         private void hidden(String reason) {
@@ -509,7 +568,7 @@ public final class MomentTrim {
                 layer.setVisibility(View.VISIBLE);
                 Utils.logDebug("Moment trim: buttons shown");
             }
-            setFilterActive(edgeScrollPaused);
+            setFilterActive(trimRow.getVisibility() == View.VISIBLE && edgeScrollPaused);
         }
 
         // ---- stepping ----

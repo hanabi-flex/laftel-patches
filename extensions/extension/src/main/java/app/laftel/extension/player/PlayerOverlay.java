@@ -90,15 +90,20 @@ public final class PlayerOverlay {
                 @Override
                 public void onViewAttachedToWindow(View v) {
                     install(v);
+                    BookmarkFloat.install(v);
                 }
 
                 @Override
                 public void onViewDetachedFromWindow(View v) {
                     Host host = Host.find(v.getRootView());
                     if (host != null) host.update();
+                    BookmarkFloat.update(v.getRootView());
                 }
             });
-            if (player.isAttachedToWindow()) install(player);
+            if (player.isAttachedToWindow()) {
+                install(player);
+                BookmarkFloat.install(player);
+            }
         } catch (Throwable ex) {
             Utils.logException("Player overlay: track failure", ex);
         }
@@ -107,7 +112,7 @@ public final class PlayerOverlay {
     private static void install(View player) {
         try {
             if (!SeekButtons.isAvailable() && !SpeedBoost.isAvailable() && !MenuButtons.isAvailable()
-                    && !SubtitleButton.isAvailable()) {
+                    && !SubtitleButton.isAvailable() && !Bookmarks.isAvailable()) {
                 return;
             }
             View root = player.getRootView();
@@ -149,11 +154,12 @@ public final class PlayerOverlay {
                 } else if (player.isAttachedToWindow()) {
                     install(player);
                 }
+                BookmarkFloat.update(player.getRootView());
             }
         });
     }
 
-    private static List<View> attachedPlayers() {
+    static List<View> attachedPlayers() {
         List<View> result = new ArrayList<>();
         synchronized (players) {
             Iterator<WeakReference<View>> it = players.iterator();
@@ -181,8 +187,11 @@ public final class PlayerOverlay {
         private final LinearLayout bottomRight;
         /** In the top bar, ending left of its icons (lock, ⋮) and starting after the title. */
         private final LinearLayout topRight;
-        /** Below the episode list of the portrait player page. */
+        /** Below the episode list of the portrait player page: the seek row, then the bookmarks. */
+        private final LinearLayout portraitColumn;
         private final LinearLayout portraitRow;
+        /** The bookmark list in the portrait column, or null. */
+        private BookmarkViews.Bar bookmarkBar;
         /** A portrait player is on screen: placement is checked on every frame (page scrolling). */
         private boolean portraitWatch;
         private WeakReference<View> portraitList = new WeakReference<>(null);
@@ -201,6 +210,8 @@ public final class PlayerOverlay {
         private int builtLayout;
         /** The long press speed switch in the right row, or null. Hidden first when the row does not fit. */
         private View holdSwitch;
+        /** The bookmark switch in the top row, or null. Hidden first when the row does not fit. */
+        private View bookmarkSwitch;
         /** {@link #lineBounds} cache. */
         private WeakReference<View> lineAnchor = new WeakReference<>(null);
         private long lineAt;
@@ -238,7 +249,7 @@ public final class PlayerOverlay {
         private static int layoutKey() {
             int seek = SeekButtons.isAvailable() ? SeekButtons.layoutKey() : 0;
             int menu = MenuButtons.layoutKey() | (SubtitleButton.isShown() ? 4 : 0);
-            return (seek * 8 + menu) * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0);
+            return ((seek * 8 + menu) * 2 + (SpeedBoost.isPlayerButtonShown() ? 1 : 0)) * 4 + Bookmarks.layoutKey();
         }
 
         /** The host whose layer is a child of the window's content view, or null. */
@@ -286,13 +297,18 @@ public final class PlayerOverlay {
             layer.addView(topRight, new FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
                     Gravity.TOP | Gravity.START));
+            portraitColumn = new LinearLayout(context);
+            portraitColumn.setOrientation(LinearLayout.VERTICAL);
+            portraitColumn.setVisibility(View.GONE);
+            layer.addView(portraitColumn, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
             portraitRow = new LinearLayout(context);
             portraitRow.setOrientation(LinearLayout.HORIZONTAL);
             portraitRow.setGravity(Gravity.CENTER_VERTICAL);
-            portraitRow.setVisibility(View.GONE);
-            layer.addView(portraitRow, new FrameLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT,
-                    Gravity.TOP | Gravity.START));
+            // (A vertical LinearLayout gives children MATCH_PARENT width by default: trim-1 D1.)
+            portraitColumn.addView(portraitRow, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             buildButtons();
 
             content.addView(layer, new FrameLayout.LayoutParams(
@@ -317,6 +333,8 @@ public final class PlayerOverlay {
             bottomRight.removeAllViews();
             topRight.removeAllViews();
             portraitRow.removeAllViews();
+            if (bookmarkBar != null) portraitColumn.removeView(bookmarkBar);
+            bookmarkBar = null;
             builtLayout = layoutKey();
             if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer, false);
@@ -330,7 +348,20 @@ public final class PlayerOverlay {
                 bottomRight.addView(holdSwitch);
             }
             MenuButtons.addButtons(bottomRight, this::currentPlayer);
+            bookmarkSwitch = null;
+            if (Bookmarks.isAvailable()) {
+                bookmarkSwitch = BookmarkViews.topSwitch(topRight.getContext());
+                topRight.addView(bookmarkSwitch);
+            }
             SubtitleButton.addButton(topRight, this::currentPlayer);
+            portraitRow.setVisibility(portraitRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
+            if (Bookmarks.isAvailable() && Bookmarks.isPortraitListOn()) {
+                bookmarkBar = new BookmarkViews.Bar(portraitColumn.getContext());
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                if (portraitRow.getChildCount() > 0) params.topMargin = dp(8);
+                portraitColumn.addView(bookmarkBar, params);
+            }
         }
 
         void rebuild() {
@@ -416,7 +447,7 @@ public final class PlayerOverlay {
                     return;
                 }
                 portraitWatch = false;
-                portraitRow.setVisibility(View.GONE);
+                portraitColumn.setVisibility(View.GONE);
                 // The app's settings drawer stays mounted while closed; the controller under an
                 // open drawer may stay mounted too. The buttons must not draw over the drawer.
                 if (AppMenu.isDrawerOpen(root)) {
@@ -479,7 +510,8 @@ public final class PlayerOverlay {
         private boolean hasShownChild(LinearLayout row) {
             for (int i = 0; i < row.getChildCount(); i++) {
                 View child = row.getChildAt(i);
-                if (child == holdSwitch || child.getTag() instanceof Runnable || child.getVisibility() != View.GONE) {
+                if (child == holdSwitch || child == bookmarkSwitch || child.getTag() instanceof Runnable
+                        || child.getVisibility() != View.GONE) {
                     return true;
                 }
             }
@@ -499,6 +531,11 @@ public final class PlayerOverlay {
 
         /** A player in this window that fills a landscape window, or null. */
         private View fullScreenPlayer() {
+            return findFullScreenPlayer(root);
+        }
+
+        /** A player in root's window that fills a landscape window, or null. */
+        static View findFullScreenPlayer(View root) {
             int width = root.getWidth();
             int height = root.getHeight();
             if (width <= height || width == 0) return null;
@@ -672,12 +709,14 @@ public final class PlayerOverlay {
          * switch first when the row is too wide.
          */
         private boolean place(LinearLayout row, float x, float room, float centerY, boolean alignRight) {
-            if (holdSwitch != null && holdSwitch.getParent() == row) {
-                int switchWidth = childWidth(holdSwitch);
-                int others = contentWidth(row) - (holdSwitch.getVisibility() == View.GONE ? 0 : switchWidth);
+            View droppable = holdSwitch != null && holdSwitch.getParent() == row ? holdSwitch
+                    : bookmarkSwitch != null && bookmarkSwitch.getParent() == row ? bookmarkSwitch : null;
+            if (droppable != null) {
+                int switchWidth = childWidth(droppable);
+                int others = contentWidth(row) - (droppable.getVisibility() == View.GONE ? 0 : switchWidth);
                 int wanted = others + switchWidth <= room || others == 0 ? View.VISIBLE : View.GONE;
-                if (holdSwitch.getVisibility() != wanted) {
-                    holdSwitch.setVisibility(wanted);
+                if (droppable.getVisibility() != wanted) {
+                    droppable.setVisibility(wanted);
                     measure(row);
                 }
             }
@@ -744,7 +783,7 @@ public final class PlayerOverlay {
         private boolean updatePortrait() {
             portraitWatch = false;
             portraitCheckedAt = android.os.SystemClock.uptimeMillis();
-            if (portraitRow.getChildCount() == 0) return false;
+            if (portraitRow.getChildCount() == 0 && bookmarkBar == null) return false;
             View player = portraitPlayer();
             if (player == null) return false;
             portraitWatch = true;
@@ -767,24 +806,30 @@ public final class PlayerOverlay {
             int[] scrollAt = new int[2];
             scroll.getLocationInWindow(scrollAt);
 
-            measure(portraitRow);
-            int width = contentWidth(portraitRow);
-            int height = portraitRow.getMeasuredHeight();
             int left = titleAt[0];
             int top = listAt[1] + list.getHeight() + dp(12);
-            int right = left + width;
-            int bottom = top + height;
             int visibleTop = Math.max(scrollAt[1], playerAt[1] + player.getHeight());
             int visibleBottom = Math.min(scrollAt[1] + scroll.getHeight(), root.getHeight() - bottomInset());
-            if (right > root.getWidth() - dp(4)) return portraitHidden("row wider than the page");
-            if (top < visibleTop || bottom > visibleBottom) return portraitHidden(null); // Scrolled away.
-            int[] rect = {left - dp(4), top - dp(4), right + dp(4), bottom + dp(4)};
-            if (isOccupied(scroll, list, rect)) return portraitHidden("room below the episode list is not empty");
-            int centerY = (top + bottom) / 2;
-            int[] xs = {left + dp(8), (left + right) / 2, right - dp(8)};
-            for (int x : xs) {
-                if (isCovered(scroll, x, centerY)) return portraitHidden("room below the episode list is covered");
+            String why;
+            if (bookmarkBar != null) {
+                String episode = Bookmarks.episodeOf(player);
+                String key = episode + "#" + Bookmarks.version();
+                // The page's name only when the episode or its bookmarks changed (it walks the page).
+                String label = key.equals(labelKey) ? null : pageLabel(scroll, title);
+                labelKey = key;
+                // As wide as its content, at most to the page's right margin; scrolls sideways beyond.
+                bookmarkBar.bind(player, root.getWidth() - 2 * left, label);
+                if (bookmarkBar.getVisibility() != View.VISIBLE) bookmarkBar.setVisibility(View.VISIBLE);
+                why = portraitFit(scroll, list, left, top, visibleTop, visibleBottom);
+                if (why != null && portraitRow.getChildCount() > 0) {
+                    // The seek row alone may still fit: the bookmarks go first (review #2).
+                    bookmarkBar.setVisibility(View.GONE);
+                    why = portraitFit(scroll, list, left, top, visibleTop, visibleBottom);
+                }
+            } else {
+                why = portraitFit(scroll, list, left, top, visibleTop, visibleBottom);
             }
+            if (why != null) return portraitHidden(why.isEmpty() ? null : why);
 
             bottomLeft.setVisibility(View.GONE);
             bottomRight.setVisibility(View.GONE);
@@ -793,9 +838,9 @@ public final class PlayerOverlay {
             activePlayer = new WeakReference<>(player);
             anchor = new WeakReference<>(list);
             if (needsFront(content, layer)) layer.bringToFront();
-            if (portraitRow.getVisibility() != View.VISIBLE) portraitRow.setVisibility(View.VISIBLE);
-            portraitRow.setTranslationX(left - layerAt[0]);
-            portraitRow.setTranslationY(top - layerAt[1]);
+            if (portraitColumn.getVisibility() != View.VISIBLE) portraitColumn.setVisibility(View.VISIBLE);
+            portraitColumn.setTranslationX(left - layerAt[0]);
+            portraitColumn.setTranslationY(top - layerAt[1]);
             layer.setAlpha(1f);
             if (layer.getVisibility() != View.VISIBLE) {
                 layer.setVisibility(View.VISIBLE);
@@ -805,6 +850,33 @@ public final class PlayerOverlay {
             return true;
         }
 
+        /** The episode and store version the page label was last read for. */
+        private String labelKey;
+
+        /**
+         * Whether the portrait column, as its children are shown now, fits at (left, top): null if
+         * it does, else why not ("" when it is only scrolled out of view).
+         */
+        private String portraitFit(View scroll, View list, int left, int top, int visibleTop, int visibleBottom) {
+            measure(portraitColumn);
+            int width = Math.max(portraitRow.getChildCount() > 0 ? contentWidth(portraitRow) : 0,
+                    bookmarkBar != null && bookmarkBar.getVisibility() == View.VISIBLE ? bookmarkBar.fixedWidth() : 0);
+            int height = portraitColumn.getMeasuredHeight();
+            int right = left + width;
+            int bottom = top + height;
+            if (width == 0) return "nothing to show below the episode list";
+            if (right > root.getWidth() - dp(4)) return "row wider than the page";
+            if (top < visibleTop || bottom > visibleBottom) return ""; // Scrolled away.
+            int[] rect = {left - dp(4), top - dp(4), right + dp(4), bottom + dp(4)};
+            if (isOccupied(scroll, list, rect)) return "room below the episode list is not empty";
+            int centerY = (top + bottom) / 2;
+            int[] xs = {left + dp(8), (left + right) / 2, right - dp(8)};
+            for (int x : xs) {
+                if (isCovered(scroll, x, centerY)) return "room below the episode list is covered";
+            }
+            return null;
+        }
+
         /** Logs why the portrait row is hidden, once per reason (null: no log). Returns false. */
         private boolean portraitHidden(String reason) {
             if (reason != null && !reason.equals(portraitHidReason)) {
@@ -812,6 +884,37 @@ public final class PlayerOverlay {
                 Utils.logDebug("Player overlay: " + reason);
             }
             return false;
+        }
+
+        /**
+         * The page's first two texts above the "에피소드" title (series title and episode, viewtree-2
+         * P1), joined; null when there are none. Only a readable name for backup files.
+         */
+        private static String pageLabel(View scroll, View title) {
+            int[] titleAt = new int[2];
+            title.getLocationInWindow(titleAt);
+            List<String> texts = new ArrayList<>();
+            collectPageTexts(scroll, titleAt[1], texts);
+            if (texts.isEmpty()) return null;
+            return texts.size() == 1 ? texts.get(0) : texts.get(0) + " · " + texts.get(1);
+        }
+
+        private static void collectPageTexts(View view, int above, List<String> out) {
+            if (out.size() >= 2 || view.getVisibility() != View.VISIBLE) return;
+            if (view instanceof TextView) {
+                CharSequence text = ((TextView) view).getText();
+                if (text == null || text.toString().trim().isEmpty()) return;
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                if (at[1] < above) out.add(text.toString().trim());
+                return;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount() && out.size() < 2; i++) {
+                    collectPageTexts(group.getChildAt(i), above, out);
+                }
+            }
         }
 
         /** Window positions the portrait placement depends on, to notice scrolling. */
@@ -825,6 +928,11 @@ public final class PlayerOverlay {
 
         /** A player in this portrait window that spans its width (the player page), or null. */
         private View portraitPlayer() {
+            return findPortraitPlayer(root);
+        }
+
+        /** A player in root's portrait window that spans its width (the player page), or null. */
+        static View findPortraitPlayer(View root) {
             int width = root.getWidth();
             int height = root.getHeight();
             if (width == 0 || width >= height) return null;
@@ -975,6 +1083,21 @@ public final class PlayerOverlay {
          * (alpha 0 while closed), a dialog. A view drawn before the page (a background block behind
          * the transparent scroll view) does not count.
          */
+        /**
+         * Whether something is drawn over the page just below the portrait player: the ⋮ sheet's
+         * dim, a comment sheet, a dialog (bm-1 D1: the bookmark button stayed over the ⋮ sheet).
+         */
+        boolean isPageBelowCovered(View player) {
+            View scroll = portraitScroll.get();
+            if (scroll == null || !scroll.isAttachedToWindow() || !player.isAttachedToWindow()) return false;
+            int[] at = new int[2];
+            player.getLocationInWindow(at);
+            int y = at[1] + player.getHeight() + dp(24);
+            if (y >= root.getHeight()) return false;
+            int width = root.getWidth();
+            return isCovered(scroll, width / 4, y) || isCovered(scroll, width * 3 / 4, y);
+        }
+
         private boolean isCovered(View page, int x, int y) {
             View hit = hitTest(root, x, y, 0, 0);
             if (hit == null || isDescendant(hit, page) || isDescendant(page, hit)) return false;
@@ -1044,7 +1167,8 @@ public final class PlayerOverlay {
 
         /** The topmost view that paints something at window (x, y); (parentX, parentY) as in occupies. */
         private View hitTest(View view, int x, int y, float parentX, float parentY) {
-            if (view == layer || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
+            if (view == layer || view.getTag() instanceof BookmarkFloat.Host
+                    || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
             float left = view == root ? 0 : parentX + view.getLeft() + view.getTranslationX();
             float top = view == root ? 0 : parentY + view.getTop() + view.getTranslationY();
             if (x < left || y < top || x >= left + view.getWidth() || y >= top + view.getHeight()) return null;

@@ -79,7 +79,7 @@ final class HoldSwitch {
     }
 
     /** A small switch: a rounded track with a round thumb, right and accent-colored when on. */
-    private static final class SwitchDrawable extends Drawable {
+    static final class SwitchDrawable extends Drawable {
         private static final int ON_TRACK = 0xFF816BFF;
         private static final int OFF_TRACK = 0x66FFFFFF;
 
