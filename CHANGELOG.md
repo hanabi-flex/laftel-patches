@@ -1,3 +1,13 @@
+## [1.0.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-16)
+
+### ✨ 새 기능
+
+* **Laftel - Playback bookmarks:** 백업을 가져오기 / 내보내기 팝업으로 변경 ([fa4e1c8](https://github.com/hanabi-flex/laftel-patches/commit/fa4e1c81c5f17452d411c58c7ff02be8f52cf08f))
+
+### 🐛 버그 수정
+
+* **Laftel - Playback bookmarks:** 실시간 방송에서 북마크 버튼 숨김 ([7cfaff7](https://github.com/hanabi-flex/laftel-patches/commit/7cfaff7241b2b1c5fdea33600b978d69091bef01))
+
 ## [1.0.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-16)
 
 ### ✨ 새 기능
