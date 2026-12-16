@@ -46,6 +46,7 @@ import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
+import app.laftel.extension.moment.MomentTrim;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.player.SubtitleButton;
 import app.laftel.extension.shared.AppRestart;
@@ -470,6 +471,18 @@ final class PatchSettingsScreen {
                                     + "라프텔의 메뉴를 대신 눌러 주는 방식이라 메뉴가 잠깐 보일 수 있습니다.",
                             SubtitleButton.isOn(), SubtitleButton::setOn));
                 }
+            }
+
+            // Moment editor buttons.
+            if (MomentTrim.isAvailable()) {
+                LinearLayout moment = section(list, "모먼트 만들기");
+                moment.addView(instantSwitchRow("구간 1초 이동 버튼 (실험적)",
+                        "모먼트 만들기 화면의 구간 막대 아래에 시작·끝을 1초씩 옮기는 버튼과 "
+                                + "'가장자리 자동 스크롤' 스위치를 둡니다. 라프텔의 손잡이를 대신 끌어 주는 방식이라 "
+                                + "가끔 빗나가거나 화면 구성이 바뀌면 동작하지 않을 수 있습니다. "
+                                + "저장되는 구간은 라프텔이 초 단위로 반올림하므로 프레임 단위 이동은 없습니다. "
+                                + "자동 스크롤 스위치는 앱을 다시 시작하면 '켬'으로 돌아갑니다.",
+                        MomentTrim.isOn(), MomentTrim::setOn));
             }
 
             // Patch information.
