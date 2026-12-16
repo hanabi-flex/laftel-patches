@@ -3,37 +3,52 @@
 라프텔(Laftel, `laftel.net.laftel`) Android 앱용 패치 모음입니다. [Morphe](https://github.com/MorpheApp)와 호환됩니다.
 
 - 패치 대상 버전: **3.124.0**
+- 범위: UX, 개인정보·텔레메트리, 안정성 개선. DRM, 유료 이용권·멤버십 우회, 콘텐츠 추출은 다루지 않으며 관련 요청도 받지 않습니다.
 - 기반 템플릿: [MorpheApp/morphe-patches-template](https://github.com/MorpheApp/morphe-patches-template)
-- 범위: UX, 개인정보·텔레메트리, 안정성 개선. DRM이나 유료 이용권 우회는 다루지 않습니다.
+
+## 📥 사용법
+
+1. [Releases](https://github.com/hanabi-flex/laftel-patches/releases)에서 `patches-<version>.mpp`를 내려받습니다.
+2. [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop)이나 Morphe Manager에 패치 번들로 추가합니다.
+3. 라프텔 **3.124.0** APK(또는 `.apks` 분할 번들)를 고르고, 원하는 패치를 켜서 적용합니다. 모든 패치는 기본으로 꺼져 있습니다.
+4. 패치된 APK를 설치한 뒤 **설정 → 패치 설정**에서 기능별로 켜고 끌 수 있습니다.
+
+### 주의
+
+- 패치된 APK는 다른 키로 서명되므로 Play 스토어판 위에 덮어 설치할 수 없습니다. 원본을 삭제하면 앱 데이터(다운로드 포함)가 지워집니다.
+- 재서명 때문에 Google·Kakao·Facebook 로그인과 인앱 결제가 동작하지 않을 수 있습니다.
+- 출력 APK는 arm64-v8a 전용이며, Android 8.0(API 26) 이상이 필요합니다.
+- 대부분의 패치는 앱의 CodePush OTA 업데이트를 끕니다. 패치한 JS 번들이 업데이트로 덮어쓰이지 않게 하기 위해서입니다.
 
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
 
-<!-- Do not modify this section by hand. The patch list is generated when release.yml creates a new release.
-     The dev notes below are removed by the first release. -->
+| 패치 | 설명 |
+|---|---|
+| **Patch settings** | 설정의 오픈소스 라이선스 항목을 패치 설정 화면으로 바꿉니다. 적용된 패치와 기능별 스위치를 보여 줍니다. |
+| **Hide Loop** | Loop(숏클립) 탭, 홈·검색의 Loop 컬렉션, 보관함의 Loop 항목과 Loop 딥 링크를 없앱니다. |
+| **Library tab** | Loop 탭 자리를 시청 기록이 열리는 별도 보관함 탭으로 바꿉니다. Hide Loop와 함께 씁니다. |
+| **Tab order** | 패치 설정에서 하단 탭 순서를 바꿉니다. |
+| **Playback speeds** | 플레이어 배속 메뉴의 배속 목록을 0.25x~3x 사이에서 고릅니다. |
+| **Long press speed** | 길게 눌러 빨리 보기의 배속을 바꾸거나 끄고, 전체 화면 플레이어에 켜기/끄기 버튼을 추가합니다. |
+| **Seek buttons** | 전체 화면 플레이어 왼쪽 아래에 1초·1프레임 앞뒤 이동 버튼과 재생 위치 표시를 추가합니다. |
+| **Quality and speed buttons** | 전체 화면 플레이어 오른쪽 아래에 현재 화질·배속을 보여 주는 버튼을 추가합니다. 앱의 메뉴를 엽니다. |
+| **Subtitle button** | 자막이 있는 에피소드에서 전체 화면 플레이어 오른쪽 위에 자막 켜기/끄기 버튼을 추가합니다. |
 
-아직 릴리스된 패치가 없습니다. 첫 릴리스가 만들어지면 이 영역은 `release.yml`이 자동으로 채웁니다.
-
-### 개발 시작
-
-1. 환경을 점검하고 도구를 받습니다: `pwsh scripts/setup-tools.ps1` (설명: [docs/workflow.md](docs/workflow.md))
-2. 분석 작업공간을 만듭니다: `pwsh scripts/prepare-apk.ps1 -Version 3.124.0`
-3. 패치를 작성합니다. 규칙은 [AGENTS.md](AGENTS.md)를 따릅니다.
-4. 빌드·패치·설치: `pwsh scripts/build.ps1` → `pwsh scripts/patch.ps1 -Validate` → `pwsh scripts/install.ps1`
-
-GitHub 저장소를 만들 때는 아래 순서를 따릅니다.
-- `patches/build.gradle.kts`의 `about { source, author }`를 채웁니다.
-- `.github/ISSUE_TEMPLATE/*`의 링크를 고칩니다.
-- `dev` 브랜치에서 작업합니다. 릴리스·서명·이슈 triage 설정은 [docs/reference/template-README.md](docs/reference/template-README.md)를 참고하세요.
+배속 관련 패치는 배속 조절을 허용하지 않는 에피소드에는 영향을 주지 않습니다.
 
 <!-- PATCHES_END -->
 
-## 🛠️ 로컬 빌드
+## 🛠️ 개발
 
-- `.\gradlew.bat buildAndroid` (또는 `pwsh scripts/build.ps1`)
-- 결과물: `patches\build\libs\patches-<version>.mpp`
-- 적용: [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop)에서 다른 패치 번들처럼 쓰거나 `pwsh scripts/patch.ps1`을 씁니다.
+1. 환경을 점검하고 도구를 받습니다: `pwsh scripts/setup-tools.ps1` (설명: [docs/workflow.md](docs/workflow.md))
+2. 분석 작업공간을 만듭니다: `pwsh scripts/prepare-apk.ps1 -Version 3.124.0` (원본 `.apks`는 직접 준비해 `apks/`에 둡니다. 저장소에는 포함되지 않습니다.)
+3. 패치를 작성합니다. 규칙은 [AGENTS.md](AGENTS.md)를 따릅니다.
+4. 빌드·패치·설치: `pwsh scripts/build.ps1` → `pwsh scripts/patch.ps1 -Validate` → `pwsh scripts/install.ps1`
+
+- 빌드 결과물: `patches\build\libs\patches-<version>.mpp` (`.\gradlew.bat buildAndroid`와 같음)
+- 작업 브랜치는 `dev`이고, `main`은 안정 릴리스용입니다.
 
 ## 📜 License
 
