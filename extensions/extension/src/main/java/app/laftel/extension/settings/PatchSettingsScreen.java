@@ -57,8 +57,13 @@ import app.laftel.extension.shared.Utils;
  */
 final class PatchSettingsScreen {
 
-    /** Page that Laftel's former "오픈소스 라이센스" row opened (WebSoftwareLicense screen). */
-    static final String LICENSE_URL = "https://policy.laftel.net/software-license/";
+    /**
+     * Deep link that opens Laftel's own license screen (WebSoftwareLicenseScreen): the Patch settings
+     * bundle edit points this existing path at it (TEMPORARY choice, findings §8.2). The license web
+     * page works only inside the app's WebView, which sends it the license list; in a browser it
+     * redirects to its 404 page (findings §8.1).
+     */
+    static final String LICENSE_DEEP_LINK = "laftel://inventory/shorts";
 
     private static final int PURPLE = 0xFF816BFF;
 
@@ -214,11 +219,32 @@ final class PatchSettingsScreen {
         }
 
         private void dismissQuietly() {
+            boolean openLicenses = openLicensesOnClose;
+            openLicensesOnClose = false;
             try {
                 if (dialog.isShowing()) dialog.dismiss();
             } catch (Throwable ex) {
                 Utils.logException("Failed to close patch settings", ex);
+                return; // Still open: do not navigate behind it.
             }
+            if (openLicenses && !activity.isFinishing() && !activity.isDestroyed()) {
+                openUrl(LICENSE_DEEP_LINK);
+            }
+        }
+
+        /** Set by the license row: open the app's license screen once this screen has closed. */
+        private boolean openLicensesOnClose;
+
+        /**
+         * Closes this screen (asking about a restart first if settings changed) and then opens the
+         * app's license screen through its deep link, inside the app (MainActivity is singleTask, so
+         * RN receives it as a Linking "url" event).
+         */
+        private void openLicenses() {
+            // Already closing (back pressed, animation running): keep that close as it is.
+            if (closing) return;
+            openLicensesOnClose = true;
+            requestClose();
         }
 
         // ---- close / restart ----
@@ -280,6 +306,7 @@ final class PatchSettingsScreen {
                             + "진행 중인 다운로드가 있으면 멈춥니다.")
                     .setPositiveButton("지금 재시작", (d, which) -> {
                         closing = true;
+                        openLicensesOnClose = false; // The app restarts (or the screen just closes).
                         RuntimeBundle.resetCrashGuard();
                         if (!AppRestart.restart(activity)) {
                             // Could not restart: close the screen; settings apply on the next start.
@@ -292,6 +319,8 @@ final class PatchSettingsScreen {
                         dismissAnimated();
                     })
                     .create();
+            // Backing out of the prompt keeps this screen open: forget a pending license request.
+            prompt.setOnCancelListener(d -> openLicensesOnClose = false);
             prompt.setOnShowListener(d -> {
                 prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(PURPLE);
                 prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(palette.textTertiary);
@@ -450,7 +479,7 @@ final class PatchSettingsScreen {
 
             // Links.
             LinearLayout about = section(list, "정보");
-            about.addView(linkRow("오픈소스 라이센스", () -> openUrl(LICENSE_URL)));
+            about.addView(linkRow("오픈소스 라이센스", this::openLicenses));
 
             TextView footer = text("라프텔에서 제공하지 않는 비공식 패치입니다. 앱에 문제가 생기면 "
                     + "패치하지 않은 앱에서도 같은 문제가 있는지 확인해 주세요.", 12, palette.textTertiary, regular);
@@ -1107,8 +1136,9 @@ final class PatchSettingsScreen {
         private void openUrl(String url) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.setPackage(activity.getPackageName());
                 activity.startActivity(intent);
+                Utils.logDebug("Patch settings: opened " + url);
             } catch (Throwable ex) {
                 Utils.logException("Failed to open " + url, ex);
             }

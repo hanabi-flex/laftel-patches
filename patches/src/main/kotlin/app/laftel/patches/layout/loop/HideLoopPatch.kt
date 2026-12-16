@@ -18,9 +18,11 @@ import app.morphe.patcher.patch.patch
  * home collection, search collection, the "루프" row in MY > 나의 보관함, the Loop tab on the
  * title page, and MyShortsScreen. `isDenied` keeps its real value, so the age-gate modal never shows.
  *
- * The two deep links that open Loop screens are removed from the linking config, so shared
- * `.../shorts/...` and `.../inventory/shorts` links no longer open them. The navigator route stays
- * registered, so in-app navigation to it cannot crash.
+ * The Loop deep link `.../shorts/...` is removed from the linking config, so shared Loop links no
+ * longer open it. `.../inventory/shorts` (MyShortsScreen) needs no edit here: the Patch settings
+ * bundle edit, always applied with this patch, points that path at the license screen instead
+ * (removing the entry here would break the license row; findings 2026-12-15-patch-settings §8.3).
+ * The navigator routes stay registered, so in-app navigation to them cannot crash.
  *
  * Not touched: 신작톡 moment clips (separate /api/moments/ API, the shared LaftelClip player and
  * the clip-playback module do not read `isAllowed`).
@@ -37,10 +39,6 @@ private val HIDE_LOOP_PATTERNS: Map<String, Set<Pair<String, String>>> = mapOf(
         // (drops StackScreen.Shorts: "shorts/:shortsId?").
         "52 10 12 02 5C 0F 10 11 01 52 0C 0F 01 5C 09 0C 0E 01 52 07 09 00" to
             "52 10 12 02 5C 0F 10 11 01 52 0C 0F 01 10 09 09 AE 02 52 07 09 00",
-        // deepLinkConfig @0x4d7d66: DefineOwnByVal r6, r7, r8, 1 -> Mov r6, r6; Jmp +2
-        // (drops Screen.MyShorts: "inventory/shorts").
-        "02 07 79 05 00 00 1B 87 02 00 5C 06 07 08 01" to
-            "02 07 79 05 00 00 1B 87 02 00 10 06 06 AE 02",
     ),
 )
 
