@@ -237,7 +237,7 @@
 | 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Public**, 2026-12-16 전환). 기본 브랜치 `dev`. `main`은 안정 릴리스용 (첫 프리 릴리스 `v1.0.0-dev.1`) |
 | 커밋 작성자 | 저장소 로컬 `user.name`/`user.email`(GitHub noreply)로 설정돼 있습니다. 바꾸거나 전역 설정을 만들지 않습니다 |
 | GitHub CLI | `C:\Program Files\GitHub CLI\gh.exe`. 설치 전에 열린 셸에는 PATH가 없을 수 있으니 전체 경로로 부릅니다. 로그인과 토큰 범위는 `gh auth status`로 확인합니다 |
-| GitHub Actions | 저장소 설정에서 **꺼져 있습니다** (2026-12-15). 켜는 것은 사용자가 요청할 때만 합니다 |
+| GitHub Actions | **켜져 있습니다** (2026-12-16). `dev` push마다 Release 워크플로가 돌고, `fix`/`feat`/`bump`/`perf` 커밋이면 사전 릴리스를 만듭니다 |
 | 로컬 설정 | `core.longpaths=true`(저장소 로컬). 시스템 `core.autocrlf=true`라 저장소에는 LF로 들어갑니다. `LF will be replaced by CRLF` 경고는 무시해도 됩니다 |
 
 - **커밋**은 사용자가 요청할 때 합니다. 커밋 전에 `git status`로 §8.2의 커밋 금지 대상(`apks/`, `work/`, `tools/` 내용, APK, 키, `local.properties`)이 없는지 확인합니다.
@@ -245,7 +245,7 @@
 - **push**는 사용자 확인 후 `git push`(이미 `origin/dev` 추적 중)로 합니다. force push는 하지 않습니다.
 - `.github/workflows/` 파일이 바뀐 커밋을 push하려면 토큰에 `workflow` 범위가 필요합니다. 없으면 `refusing to allow an OAuth App ... without workflow scope`로 거부됩니다.
   - `gh auth refresh -h github.com -s workflow`를 백그라운드로 실행하고, 출력된 일회용 코드를 사용자에게 전달해 브라우저에서 승인받습니다.
-- Actions를 켜면 `dev` push마다 semantic-release가 사전 릴리스를 만들고 CHANGELOG 등을 `dev`에 커밋합니다. 그 뒤로는 작업 전에 `git pull --rebase`를 먼저 합니다.
+- `dev` push마다 semantic-release가 사전 릴리스를 만들고 CHANGELOG 등을 `dev`에 커밋합니다. 그래서 작업 전에 `git pull --rebase`를 먼저 합니다. 첫 릴리스 `v1.0.0-dev.1`은 Actions를 켜기 전에 수동으로 만들었습니다.
 - 새 PC에서 클론하는 절차는 [docs/workflow.md §1.3](docs/workflow.md)에 있습니다.
 
 ## 8. 범위와 안전 규칙 (에이전트 필수)
