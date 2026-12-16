@@ -67,4 +67,4 @@ pwsh scripts/patch.ps1 -Version <new> -Validate
   - `apks/README.md` 표
   - `README.md`의 대상 버전
 - `docs/analysis/laftel-<new>.md`를 만듭니다. 이전 프로파일을 복사한 뒤 바뀐 사실(앵커, 모듈, diff 요약)만 갱신합니다.
-- 커밋 메시지: ``bump(Laftel): add support for `<new>` `` (사용자가 요청했을 때만 커밋합니다)
+- 커밋 메시지: ``bump(Laftel): `<new>` 지원 추가`` (설명은 한국어, AGENTS.md §7) (사용자가 요청했을 때만 커밋합니다)

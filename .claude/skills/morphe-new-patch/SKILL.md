@@ -121,4 +121,4 @@ public final class ExamplePatch {
 
 - `patch-reviewer` 서브에이전트로 diff를 검토합니다.
 - 분석 기록(findings)의 검증 상태를 업데이트합니다.
-- 커밋 메시지: `feat(Laftel - Example): Add \`Example\` patch` (git이 설치돼 있고 사용자가 요청했을 때만 커밋합니다)
+- 커밋 메시지: `feat(Laftel - Example): <무엇이 바뀌는지 한국어로>` (예: `feat(Laftel - Example): 예시 기능 추가`. 설명은 한국어, AGENTS.md §7) (git이 설치돼 있고 사용자가 요청했을 때만 커밋합니다)
