@@ -23,6 +23,14 @@
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
+> **[v1.0.0-dev.1](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.0.0-dev.1)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**9 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+
+| # | App | Patches | Version | Package |
+|---|---|---|---|---|
+| 1 | [**라프텔**](PATCHES.md#라프텔-laftelnetlaftel) | 9 | `3.124.0` | [`laftel.net.laftel`](https://play.google.com/store/apps/details?id=laftel.net.laftel) |
+<!-- PATCHES_END -->
+
+### 패치 소개
 
 | 패치 | 설명 |
 |---|---|
@@ -37,8 +45,6 @@
 | **Subtitle button** | 자막이 있는 에피소드에서 전체 화면 플레이어 오른쪽 위에 자막 켜기/끄기 버튼을 추가합니다. |
 
 배속 관련 패치는 배속 조절을 허용하지 않는 에피소드에는 영향을 주지 않습니다.
-
-<!-- PATCHES_END -->
 
 ## 🛠️ 개발
 
