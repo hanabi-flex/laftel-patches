@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T12:13:09",
-  "description": "## [1.0.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.2...v1.0.0-dev.3) (2026-12-16)\n\n### ✨ New Features\n\n* **Laftel - Moment trim buttons:** add 1-second trim buttons to the moment editor ([df033b0](https://github.com/hanabi-flex/laftel-patches/commit/df033b0d9736d98fd471c8e7ac985d2f80c0c17b))\n* **Laftel - Seek buttons:** add the seek buttons below the portrait player's episode list ([0518ce7](https://github.com/hanabi-flex/laftel-patches/commit/0518ce723c60a4e63b5b8f1ebc4805c9401fe737))",
-  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.0.0-dev.3/patches-1.0.0-dev.3.mpp",
+  "created_at": "2026-12-16T14:06:41",
+  "description": "## [1.0.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-16)\n\n### ✨ 새 기능\n\n* **Laftel - Playback bookmarks:** 재생 위치 북마크 추가 ([bfee4d4](https://github.com/hanabi-flex/laftel-patches/commit/bfee4d4f75bb05ce80ac9c249977371eacaa0090))",
+  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.0.0-dev.4/patches-1.0.0-dev.4.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.3"
+  "version": "1.0.0-dev.4"
 }
