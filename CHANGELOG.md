@@ -1,3 +1,14 @@
+## [1.2.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.1.0...v1.2.0-dev.1) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Seek buttons:** 태블릿 플레이어 페이지에 이동 버튼 띠 추가, 페이지 버튼이 앱 테마 색상을 따름 ([b567fef](https://github.com/hanabi-flex/laftel-patches/commit/b567fef5c5eb85af097b9c95fb3b68ffe6a9cd2e))
+
+### 🐛 Bug Fixes
+
+* **Laftel - Copy text:** 태블릿 플레이어 페이지의 제목·줄거리·댓글·에피소드 제목 길게 눌러 복사 ([d99f8a1](https://github.com/hanabi-flex/laftel-patches/commit/d99f8a11452c0aba6649a257c8607f9aaba977d3))
+* **Laftel - Playback bookmarks:** 태블릿 플레이어 페이지에서 북마크 목록과 떠 있는 버튼 표시 ([8642cca](https://github.com/hanabi-flex/laftel-patches/commit/8642ccaa6086194ef94e889e650e518f2803ad74))
+
 ## [1.1.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0...v1.1.0) (2026-12-17)
 
 ### ✨ New Features
