@@ -91,6 +91,7 @@ public final class PlayerOverlay {
                 public void onViewAttachedToWindow(View v) {
                     install(v);
                     BookmarkFloat.install(v);
+                    BottomButtons.install(v);
                 }
 
                 @Override
@@ -103,6 +104,7 @@ public final class PlayerOverlay {
             if (player.isAttachedToWindow()) {
                 install(player);
                 BookmarkFloat.install(player);
+                BottomButtons.install(player);
             }
         } catch (Throwable ex) {
             Utils.logException("Player overlay: track failure", ex);
@@ -142,6 +144,18 @@ public final class PlayerOverlay {
             Host host = Host.find(button.getRootView());
             if (host != null) host.update();
         });
+    }
+
+    /**
+     * Called when an app button on the controller's bottom row was hidden or shown again
+     * (BottomButtons): the right row's room is measured again now, not after its one second cache
+     * (bottom-3: the room was measured a millisecond before "모먼트" was hidden and kept).
+     */
+    static void lineChanged(View view) {
+        Host host = Host.find(view.getRootView());
+        if (host == null) return;
+        host.lineCache = null;
+        host.update();
     }
 
     /** Called when a setting that changes the overlay was saved. */
@@ -1255,6 +1269,7 @@ public final class PlayerOverlay {
             for (int[] item : line) {
                 if (item[2] == 1 && item[1] <= end && item[1] > lastRight) lastRight = item[1];
             }
+            lastRight = Math.max(lastRight, rowRight(found, end));
             int[] result = {lastRight, end};
             if (lineCache == null || lineCache[0] != result[0] || lineCache[1] != result[1]) {
                 Utils.logDebug("Player overlay: right row room " + result[0] + ".." + result[1]
@@ -1345,8 +1360,50 @@ public final class PlayerOverlay {
          * Window {left, right, hasText} of clickable views on screen (not ours) centered within
          * [top, bottom].
          */
+        /**
+         * The right edge of the anchor row's drawn labelled buttons ending at or before end, or
+         * MIN_VALUE. collectLine counts clickable views only, but "다음 화" is not clickable on a
+         * title's last episode; it was covered by "모먼트" further right until "모먼트" could be hidden
+         * (bottom-2: room 1086..2244 with "다음 화" at 1086..1278). A button scaled to nothing
+         * (hidden by BottomButtons), or inside one, does not count.
+         */
+        private static int rowRight(View anchor, int end) {
+            ViewParent parent = anchor.getParent();
+            if (!(parent instanceof ViewGroup)) return Integer.MIN_VALUE;
+            ViewGroup row = (ViewGroup) parent;
+            int right = Integer.MIN_VALUE;
+            int[] at = new int[2];
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View button = labelledIn(row.getChildAt(i), 2);
+                if (button == null || !button.isShown()) continue;
+                button.getLocationInWindow(at);
+                int buttonRight = at[0] + button.getWidth();
+                if (buttonRight <= end) right = Math.max(right, buttonRight);
+            }
+            return right;
+        }
+
+        /** The view or a descendant (depth levels) with a text child; null if it or a step is scaled to nothing. */
+        private static View labelledIn(View view, int depth) {
+            if (view.getScaleX() == 0f || view.getScaleY() == 0f) return null;
+            if (!(view instanceof ViewGroup)) return null;
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (group.getChildAt(i) instanceof TextView && hasAnyText(group.getChildAt(i), 0)) return view;
+            }
+            if (depth == 0) return null;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View hit = labelledIn(group.getChildAt(i), depth - 1);
+                if (hit != null) return hit;
+            }
+            return null;
+        }
+
         private void collectLine(View view, int top, int bottom, List<int[]> out) {
             if (view == layer || view.getVisibility() != View.VISIBLE) return;
+            // A view scaled to nothing (a button hidden by BottomButtons) is neither drawn nor
+            // touched (RN skips a child whose transform cannot be inverted): its place is free.
+            if (view.getScaleX() == 0f || view.getScaleY() == 0f) return;
             if (view.isClickable() && view.getWidth() > 0) {
                 int[] at = new int[2];
                 view.getLocationInWindow(at);
