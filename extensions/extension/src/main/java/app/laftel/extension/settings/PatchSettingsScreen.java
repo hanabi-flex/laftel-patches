@@ -55,6 +55,7 @@ import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.player.SubtitleButton;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.text.TextCopy;
 
 /**
  * Full-screen patch settings screen, drawn over MainActivity as a Dialog so no manifest change
@@ -97,7 +98,7 @@ final class PatchSettingsScreen {
      * icon style that the current screen set is a reliable proxy: dark icons mean a light screen.
      */
     @SuppressWarnings("deprecation")
-    private static boolean isDarkTheme(Activity activity) {
+    static boolean isDarkTheme(Activity activity) {
         try {
             Window window = activity.getWindow();
             if (window != null) {
@@ -492,6 +493,16 @@ final class PatchSettingsScreen {
                                 + "저장되는 구간은 라프텔이 초 단위로 반올림하므로 프레임 단위 이동은 없습니다. "
                                 + "자동 스크롤 스위치는 앱을 다시 시작하면 '켬'으로 돌아갑니다.",
                         MomentTrim.isOn(), MomentTrim::setOn));
+            }
+
+            // Long press on texts.
+            if (TextCopy.isAvailable()) {
+                LinearLayout copy = section(list, "텍스트 보기·복사");
+                copy.addView(instantSwitchRow("길게 눌러 전체 보기·복사",
+                        "글자를 길게 누르면 잘린 부분까지 전체 내용을 창에 보여 줍니다. 창에서 일부를 골라 복사하거나 "
+                                + "'전체 복사'로 한 번에 복사합니다. 플레이어 화면 위에서는 동작하지 않습니다.",
+                        TextCopy.isOn(), TextCopy::setOn));
+                copy.addView(copyScopeRow());
             }
 
             // Patch information.
@@ -1124,6 +1135,73 @@ final class PatchSettingsScreen {
             refreshers.add(refresh);
             row.setOnClickListener(v -> showReadoutDialog());
             return row;
+        }
+
+        private View copyScopeRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("대상", 16, palette.text, regular));
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            summary.setEllipsize(null);
+            texts.addView(summary);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(16); // The summary wraps over several lines; keep them apart.
+            row.addView(value, valueParams);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> {
+                int current = TextCopy.getScope();
+                value.setText(current == TextCopy.SCOPE_ALL ? "모든 텍스트" : "지정한 곳");
+                summary.setText(TextCopy.scopeSummary(current));
+            };
+            refresh.run();
+            refreshers.add(refresh);
+            row.setOnClickListener(v -> showCopyScopeDialog());
+            return row;
+        }
+
+        private void showCopyScopeDialog() {
+            int[] values = {TextCopy.SCOPE_TARGETED, TextCopy.SCOPE_ALL};
+            String[] labels = new String[values.length];
+            int current = TextCopy.getScope();
+            int checkedItem = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = TextCopy.describeScope(values[i]) + (i == 0 ? " (기본)" : "");
+                if (values[i] == current) checkedItem = i;
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("길게 눌러 보기·복사 대상")
+                    .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = TextCopy.setScope(values[which]);
+                            Utils.logInfo("Copy text scope = " + values[which] + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save copy text scope", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
         }
 
         private String readoutSummary(int value) {

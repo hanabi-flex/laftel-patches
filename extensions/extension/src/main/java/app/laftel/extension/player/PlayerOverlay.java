@@ -159,6 +159,15 @@ public final class PlayerOverlay {
         });
     }
 
+    /** Shown episode players in root's window (for other features, e.g. the copy text patch). */
+    public static List<View> shownPlayers(View root) {
+        List<View> result = new ArrayList<>();
+        for (View player : attachedPlayers()) {
+            if (player.getRootView() == root && player.isShown()) result.add(player);
+        }
+        return result;
+    }
+
     static List<View> attachedPlayers() {
         List<View> result = new ArrayList<>();
         synchronized (players) {
