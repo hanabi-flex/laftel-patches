@@ -1,3 +1,13 @@
+## [1.1.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0...v1.1.0) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Player bottom buttons:** 가로 전체 화면 플레이어 아래 버튼을 아이콘만 보이게 하거나 숨기는 옵션 추가 ([f7ec808](https://github.com/hanabi-flex/laftel-patches/commit/f7ec808a497b2b208813e9ed953203ecd4c4dacf))
+
+### 🐛 Bug Fixes
+
+* **Laftel - Library tab:** 화면 최소 폭을 넓힌 기기에서 보관함 탭 라벨이 "보관"으로 잘리던 문제 수정 ([fa15490](https://github.com/hanabi-flex/laftel-patches/commit/fa15490d06c364ecdbd70e4b266cf7159a16b84f))
+
 ## [1.1.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.1-dev.1...v1.1.0-dev.1) (2026-12-17)
 
 ### ✨ New Features
