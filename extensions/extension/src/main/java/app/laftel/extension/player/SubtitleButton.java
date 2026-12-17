@@ -11,10 +11,11 @@ import java.util.Map;
 import java.util.WeakHashMap;
 
 import app.laftel.extension.settings.PatchSettings;
+import app.laftel.extension.shared.SwitchDrawable;
 import app.laftel.extension.shared.Utils;
 
 /**
- * Subtitle on/off button on the top row of {@link PlayerOverlay}, left of the top bar's icons (the
+ * Subtitle switch ("자막" and a small on/off switch) on the top row of {@link PlayerOverlay}, left of the top bar's icons (the
  * lock, or the cast icon when it is shown, streaming).
  *
  * <p>Whether the episode has subtitles and the current choice come from the app's own settings
@@ -32,6 +33,7 @@ public final class SubtitleButton {
     /** Must match PATCH_NAME in SubtitleButtonPatch.kt. */
     public static final String PATCH_NAME = "Subtitle button";
 
+    private static final String LABEL = "자막";
     private static final String PREF_BUTTON = "player.subtitle_button";
     /** The last track name seen chosen, used when turning subtitles back on. */
     private static final String PREF_LAST_TRACK = "player.subtitle_last_track";
@@ -99,6 +101,15 @@ public final class SubtitleButton {
     static void addButton(LinearLayout row, SeekButtons.PlayerSupplier supplier) {
         if (!isShown()) return;
         TextView button = MenuButtons.button(row.getContext());
+        button.setText(LABEL);
+        SwitchDrawable track = new SwitchDrawable(row.getContext().getResources().getDisplayMetrics().density);
+        // Absolute (right), not relative: see HoldSwitch (menu-3).
+        button.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
+        button.setCompoundDrawablePadding(Math.round(6 * row.getContext().getResources().getDisplayMetrics().density));
+        SwitchDrawable.announceAsSwitch(button, () -> {
+            String value = values.get(button);
+            return value != null && !AppMenu.SUBTITLE_OFF.equals(value);
+        });
         values.put(button, null);
         button.setVisibility(View.GONE); // Until the drawer row is read.
         button.setOnClickListener(v -> {
@@ -147,8 +158,9 @@ public final class SubtitleButton {
             if (current == null) return;
             boolean off = AppMenu.SUBTITLE_OFF.equals(current);
             if (!off) rememberTrack(current);
-            MenuButtons.set(button, off ? "자막 끔" : "자막 켬",
-                    "자막, " + current + ". 누르면 " + (off ? "켜기" : "끄기"));
+            track.setOn(!off);
+            // (The state is announced with the switch role: announceAsSwitch.)
+            MenuButtons.set(button, LABEL, off ? LABEL : LABEL + ", " + current);
             button.setTextColor(off ? 0xB3FFFFFF : 0xFFFFFFFF);
         });
         row.addView(button);

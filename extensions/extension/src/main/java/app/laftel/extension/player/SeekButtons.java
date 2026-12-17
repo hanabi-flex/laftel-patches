@@ -54,9 +54,6 @@ public final class SeekButtons {
 
     private static final long READOUT_INTERVAL_MS = 50;
 
-    /** Background of the buttons on the portrait page. */
-    private static final int PAGE_PILL_COLOR = 0xE6333333;
-
     static final double SECOND_MS = 1000;
     static final double FRAME_MS = 1000.0 / 24.0;
 
@@ -160,8 +157,8 @@ public final class SeekButtons {
 
     /**
      * Adds the buttons and the readout to the row. On the full screen player they are plain
-     * white text over the video; on the portrait page ({@code onPage}) they are white text on dark
-     * pills, readable on the page in light and dark theme.
+     * white text over the video; on the portrait page ({@code onPage}) they are pills in the colors
+     * of the app's theme ({@link PageTheme}).
      */
     static void addButtons(LinearLayout row, PlayerSupplier supplier, boolean onPage) {
         Context context = row.getContext();
@@ -177,12 +174,7 @@ public final class SeekButtons {
     private static void stylePill(TextView view, boolean onPage, boolean clickable) {
         if (!onPage) return;
         float density = view.getResources().getDisplayMetrics().density;
-        GradientDrawable pill = new GradientDrawable();
-        pill.setColor(PAGE_PILL_COLOR);
-        pill.setCornerRadius(20 * density);
-        view.setBackground(clickable
-                ? new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), pill, null)
-                : pill);
+        paintPill(view, clickable, PageTheme.isDark(view.getContext()));
         view.setShadowLayer(0, 0, 0, 0);
         LinearLayout.LayoutParams params = view.getLayoutParams() instanceof LinearLayout.LayoutParams
                 ? (LinearLayout.LayoutParams) view.getLayoutParams()
@@ -190,6 +182,25 @@ public final class SeekButtons {
                         LinearLayout.LayoutParams.WRAP_CONTENT);
         params.rightMargin = Math.round(6 * density);
         view.setLayoutParams(params);
+    }
+
+    private static void paintPill(TextView view, boolean clickable, boolean dark) {
+        float density = view.getResources().getDisplayMetrics().density;
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(PageTheme.pill(dark));
+        pill.setCornerRadius(20 * density);
+        view.setBackground(clickable
+                ? new RippleDrawable(ColorStateList.valueOf(PageTheme.ripple(dark)), pill, null)
+                : pill);
+        view.setTextColor(PageTheme.text(dark));
+    }
+
+    /** Re-colors the portrait page's row (made by {@link #addButtons}) for the app's theme. */
+    static void restylePage(LinearLayout row, boolean dark) {
+        for (int i = 0; i < row.getChildCount(); i++) {
+            View child = row.getChildAt(i);
+            if (child instanceof TextView) paintPill((TextView) child, child.isClickable(), dark);
+        }
     }
 
     /** The position readout. Its width is fixed so a changing value does not relayout the window. */

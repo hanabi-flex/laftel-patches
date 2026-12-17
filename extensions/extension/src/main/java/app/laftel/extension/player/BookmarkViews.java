@@ -23,6 +23,7 @@ import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
+import app.laftel.extension.shared.SwitchDrawable;
 import app.laftel.extension.shared.Utils;
 
 /**
@@ -34,9 +35,6 @@ final class BookmarkViews {
 
     static final String SWITCH_LABEL = "북마크";
 
-    /** Background of the views on the portrait page (as the portrait seek buttons). */
-    private static final int PAGE_PILL_COLOR = 0xE6333333;
-
     private BookmarkViews() {
     }
 
@@ -47,7 +45,7 @@ final class BookmarkViews {
         float density = context.getResources().getDisplayMetrics().density;
         TextView view = MenuButtons.button(context);
         view.setText(SWITCH_LABEL);
-        HoldSwitch.SwitchDrawable track = new HoldSwitch.SwitchDrawable(density);
+        SwitchDrawable track = new SwitchDrawable(density);
         // Absolute (right), not relative: see HoldSwitch (menu-3).
         view.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
         view.setCompoundDrawablePadding(Math.round(6 * density));
@@ -83,7 +81,7 @@ final class BookmarkViews {
         return view;
     }
 
-    private static void showSwitch(TextView view, HoldSwitch.SwitchDrawable track) {
+    private static void showSwitch(TextView view, SwitchDrawable track) {
         boolean on = Bookmarks.isButtonOn();
         track.setOn(on);
         view.setTextColor(on ? 0xFFFFFFFF : 0xB3FFFFFF);
@@ -109,7 +107,7 @@ final class BookmarkViews {
     static final class Bar extends LinearLayout {
         private final float density;
         private final TextView header;
-        private final HoldSwitch.SwitchDrawable track;
+        private final SwitchDrawable track;
         private final HorizontalScrollView scroller;
         private final LinearLayout items;
         private WeakReference<View> player = new WeakReference<>(null);
@@ -117,15 +115,19 @@ final class BookmarkViews {
         /** What the items were built for: episode, store version. */
         private String builtKey;
         private int width;
+        /** The app's theme the views are colored for ({@link PageTheme}). */
+        private boolean dark;
 
         Bar(Context context) {
             super(context);
             density = context.getResources().getDisplayMetrics().density;
+            dark = PageTheme.isDark(context);
             setOrientation(HORIZONTAL);
             setGravity(Gravity.CENTER_VERTICAL);
 
             header = pill(context, SWITCH_LABEL);
-            track = new HoldSwitch.SwitchDrawable(density);
+            track = new SwitchDrawable(density);
+            track.setOffColor(PageTheme.switchOff(dark));
             header.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
             header.setCompoundDrawablePadding(dp(6));
             header.setOnClickListener(v -> {
@@ -148,6 +150,16 @@ final class BookmarkViews {
             scroller.addView(items, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             addView(scroller, new LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        }
+
+        /** Re-colors the bar for the app's theme. */
+        void setDark(boolean value) {
+            if (dark == value) return;
+            dark = value;
+            track.setOffColor(PageTheme.switchOff(dark));
+            header.setBackground(pillBackground());
+            showHeader();
+            rebuild(true);
         }
 
         /** The width the bar takes (set by {@link #bind}). */
@@ -193,7 +205,7 @@ final class BookmarkViews {
         private void showHeader() {
             boolean on = Bookmarks.isButtonOn();
             track.setOn(on);
-            header.setTextColor(on ? 0xFFFFFFFF : 0xB3FFFFFF);
+            header.setTextColor(on ? PageTheme.text(dark) : PageTheme.textOff(dark));
             header.setContentDescription("북마크 버튼" + (on ? ", 켜짐" : ", 꺼짐"));
         }
 
@@ -204,7 +216,7 @@ final class BookmarkViews {
             if (seconds.isEmpty()) {
                 TextView empty = new TextView(context);
                 empty.setText(episode == null ? "" : "저장한 북마크가 없습니다");
-                empty.setTextColor(0xFF8A8A8A);
+                empty.setTextColor(PageTheme.textTertiary(dark));
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                 empty.setPadding(dp(4), 0, 0, 0);
                 items.addView(empty);
@@ -220,7 +232,7 @@ final class BookmarkViews {
             item.setOrientation(HORIZONTAL);
             item.setGravity(Gravity.CENTER_VERTICAL);
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(PAGE_PILL_COLOR);
+            shape.setColor(PageTheme.pill(dark));
             shape.setCornerRadius(20 * density);
             item.setBackground(shape);
             LayoutParams params = new LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -231,7 +243,7 @@ final class BookmarkViews {
             TextView time = text(context, label);
             time.setPadding(dp(12), 0, dp(4), 0);
             time.setFontFeatureSettings("tnum");
-            time.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
+            time.setBackground(new RippleDrawable(ColorStateList.valueOf(PageTheme.ripple(dark)), null, null));
             time.setContentDescription("북마크 " + label + ". 누르면 이동, 길게 누르면 이동 후 모먼트 만들기");
             time.setOnClickListener(v -> {
                 try {
@@ -262,9 +274,9 @@ final class BookmarkViews {
 
             TextView close = text(context, "✕");
             close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            close.setTextColor(0xCCFFFFFF);
+            close.setTextColor(PageTheme.textClose(dark));
             close.setPadding(dp(6), 0, dp(10), 0);
-            close.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
+            close.setBackground(new RippleDrawable(ColorStateList.valueOf(PageTheme.ripple(dark)), null, null));
             close.setContentDescription("북마크 " + label + " 삭제");
             close.setOnClickListener(v -> {
                 try {
@@ -296,17 +308,21 @@ final class BookmarkViews {
         private TextView pill(Context context, String label) {
             TextView view = text(context, label);
             view.setPadding(dp(12), 0, dp(12), 0);
-            GradientDrawable shape = new GradientDrawable();
-            shape.setColor(PAGE_PILL_COLOR);
-            shape.setCornerRadius(20 * density);
-            view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
+            view.setBackground(pillBackground());
             return view;
+        }
+
+        private RippleDrawable pillBackground() {
+            GradientDrawable shape = new GradientDrawable();
+            shape.setColor(PageTheme.pill(dark));
+            shape.setCornerRadius(20 * density);
+            return new RippleDrawable(ColorStateList.valueOf(PageTheme.ripple(dark)), shape, null);
         }
 
         private TextView text(Context context, String label) {
             TextView view = new TextView(context);
             view.setText(label);
-            view.setTextColor(0xFFFFFFFF);
+            view.setTextColor(PageTheme.text(dark));
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             view.setGravity(Gravity.CENTER);

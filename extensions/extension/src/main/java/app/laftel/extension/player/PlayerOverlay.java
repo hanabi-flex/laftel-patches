@@ -40,7 +40,10 @@ import app.laftel.extension.shared.Utils;
  * </ul>
  * On the portrait player page the seek buttons (separate setting) sit in the empty space below
  * the page's "에피소드" list, follow the page's scrolling, and hide while something covers that
- * space (comment window, drawer, dialogs) or the space is not empty.
+ * space (comment window, drawer, dialogs) or the space is not empty. On the tablet side-by-side
+ * player page (landscape window, the "에피소드" list in a pane right of the video) there is no
+ * empty space: they sit on a strip pinned to the bottom of that pane
+ * (docs/analysis/findings/2026-12-17-tablet-verification.md).
  * Evidence: docs/analysis/findings/2026-12-15-player-controls-feasibility.md §8,
  * docs/analysis/findings/2026-12-16-moment-trim-and-portrait-seek.md §2.
  */
@@ -182,6 +185,14 @@ public final class PlayerOverlay {
         return result;
     }
 
+    /**
+     * The player of the player page (phone portrait page or tablet side-by-side page) in root's
+     * window, or null. Shared with Copy text so both recognize the same page.
+     */
+    public static View pagePlayer(View root) {
+        return Host.findPortraitPlayer(root);
+    }
+
     static List<View> attachedPlayers() {
         List<View> result = new ArrayList<>();
         synchronized (players) {
@@ -224,6 +235,22 @@ public final class PlayerOverlay {
         private long portraitCheckedAt;
         private String portraitHidReason;
         private static final long PORTRAIT_RECHECK_MS = 300;
+        /**
+         * The page found is the tablet side-by-side layout: {@link #portraitList} and
+         * {@link #portraitScroll} are then the episode pane and {@link #sideInfo} the info column.
+         */
+        private boolean portraitSide;
+        private WeakReference<View> sideInfo = new WeakReference<>(null);
+        /** The column is styled as the episode pane's bottom strip ({@link #styleColumn}). */
+        private boolean columnStyledSide;
+        /** The app theme the page views are colored for ({@link PageTheme}); null: not yet styled. */
+        private Boolean pageDark;
+        /** When the status bar fallback of the theme was last read (rate-limited, review theme #2). */
+        private long themeCheckedAt;
+        /** {@link #pageDark} came from the page text: the status bar never overrides it (review theme #1). */
+        private boolean pageDarkFromText;
+        /** Window y of the strip's top, from the last {@link #sideFit}. */
+        private int sideTop;
 
         /** The player that the buttons act on, while they are shown. */
         private WeakReference<View> activePlayer = new WeakReference<>(null);
@@ -358,6 +385,8 @@ public final class PlayerOverlay {
             portraitRow.removeAllViews();
             if (bookmarkBar != null) portraitColumn.removeView(bookmarkBar);
             bookmarkBar = null;
+            pageDark = null; // New views: color them on the next update.
+            pageDarkFromText = false;
             builtLayout = layoutKey();
             if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer, false);
@@ -810,13 +839,31 @@ public final class PlayerOverlay {
             View player = portraitPlayer();
             if (player == null) return false;
             portraitWatch = true;
+            boolean side = isSideLayout();
             View list = portraitList.get();
-            if (list == null || !isPortraitList(list)) list = findPortraitList(player);
+            if (list == null || side != portraitSide || !isPortraitList(list)) {
+                portraitSide = side;
+                list = side ? findSideList(player) : findPortraitList(player);
+            }
             portraitGeometry = portraitGeometry();
-            if (list == null) return portraitHidden("no episode list on the portrait page");
+            if (list == null) {
+                return portraitHidden(side ? "no episode pane beside the player" : "no episode list on the portrait page");
+            }
             View title = portraitTitle.get();
             View scroll = portraitScroll.get();
             if (title == null || scroll == null) return false;
+            styleColumn(side, title);
+            if (side) {
+                View info = sideInfo.get();
+                // React Native may remount the info column alone (review #2).
+                if (info == null || !info.isAttachedToWindow() || !info.isShown()) {
+                    int[] at = new int[2];
+                    player.getLocationInWindow(at);
+                    int bottom = at[1] + player.getHeight();
+                    sideInfo = new WeakReference<>(findVerticalScroll(root, at[0] - dp(8), bottom - dp(8), bottom + dp(8)));
+                }
+                return updateSide(player, scroll, title);
+            }
 
             int[] layerAt = new int[2];
             layer.getLocationInWindow(layerAt);
@@ -900,6 +947,220 @@ public final class PlayerOverlay {
             return null;
         }
 
+        // ---- tablet side-by-side player page ----
+
+        /**
+         * Tablet player page (landscape window): the video on the left, the "에피소드" list in a
+         * pane to its right, the titles and comments below the video (tab-4 09). Neither column
+         * has empty room (the info column ends ~47 px above the window bottom, the list fills the
+         * pane), so the column is a strip pinned to the bottom of the episode pane, over the end
+         * of the list (user decision 2026-12-17). It takes the touches it covers.
+         */
+        private boolean updateSide(View player, View pane, View title) {
+            // The moment editor may open beside the pane without covering it (review #5).
+            if (app.laftel.extension.moment.MomentTrim.hasEditorPreview(root)) return portraitHidden("moment editor is open");
+            int[] layerAt = new int[2];
+            layer.getLocationInWindow(layerAt);
+            int[] paneAt = new int[2];
+            pane.getLocationInWindow(paneAt);
+            int[] titleAt = new int[2];
+            title.getLocationInWindow(titleAt);
+            // A footer across the whole pane: the phone row (~276 dp) barely fits a 304 dp pane
+            // (tab-7: 463 px inside the list margins was too narrow at 1.7x).
+            int margin = 0;
+            int inner = pane.getWidth() - 2 * sidePadding();
+            if (inner <= dp(80)) return portraitHidden("episode pane too narrow");
+            // setMinimumWidth always requests a layout, which runs update() again (review #1).
+            int minWidth = pane.getWidth();
+            if (portraitColumn.getMinimumWidth() != minWidth) portraitColumn.setMinimumWidth(minWidth);
+            String why;
+            if (bookmarkBar != null) {
+                String episode = Bookmarks.episodeOf(player);
+                String key = episode + "#" + Bookmarks.version();
+                View info = sideInfo.get();
+                String label = null;
+                if (!key.equals(labelKey) && info != null) {
+                    label = pageLabel(info, Integer.MAX_VALUE);
+                    labelKey = key;
+                }
+                bookmarkBar.bind(player, inner, label);
+                if (bookmarkBar.getVisibility() != View.VISIBLE) bookmarkBar.setVisibility(View.VISIBLE);
+                why = sideFit(pane, paneAt, title, titleAt, margin, inner);
+                if (why != null && portraitRow.getChildCount() > 0) {
+                    bookmarkBar.setVisibility(View.GONE);
+                    why = sideFit(pane, paneAt, title, titleAt, margin, inner);
+                }
+            } else {
+                why = sideFit(pane, paneAt, title, titleAt, margin, inner);
+            }
+            if (why != null) return portraitHidden(why);
+
+            bottomLeft.setVisibility(View.GONE);
+            bottomRight.setVisibility(View.GONE);
+            topRight.setVisibility(View.GONE);
+            hiddenForDrawer = false;
+            activePlayer = new WeakReference<>(player);
+            anchor = new WeakReference<>(pane);
+            if (needsFront(content, layer)) layer.bringToFront();
+            if (portraitColumn.getVisibility() != View.VISIBLE) portraitColumn.setVisibility(View.VISIBLE);
+            portraitColumn.setTranslationX(paneAt[0] + margin - layerAt[0]);
+            portraitColumn.setTranslationY(sideTop - layerAt[1]);
+            layer.setAlpha(1f);
+            if (layer.getVisibility() != View.VISIBLE) {
+                layer.setVisibility(View.VISIBLE);
+                portraitHidReason = null;
+                Utils.logDebug("Player overlay: episode pane row shown");
+            }
+            return true;
+        }
+
+        /** Side padding of the pane strip, in px. */
+        private int sidePadding() {
+            return dp(6);
+        }
+
+        /** Whether the strip fits at the bottom of the pane; sets {@link #sideTop}. Null if it does, else why not. */
+        private String sideFit(View pane, int[] paneAt, View title, int[] titleAt, int margin, int inner) {
+            // The pane runs under the gesture area: the strip's background goes down to the pane's
+            // bottom (no list row peeking out below it, tab-8), its buttons stay above that area.
+            int paneBottom = paneAt[1] + pane.getHeight();
+            int visibleBottom = Math.min(paneBottom, root.getHeight() - bottomInset());
+            int padBottom = dp(8) + Math.max(0, paneBottom - visibleBottom);
+            if (portraitColumn.getPaddingBottom() != padBottom) {
+                portraitColumn.setPadding(sidePadding(), dp(8), sidePadding(), padBottom);
+            }
+            measure(portraitColumn);
+            int rowWidth = portraitRow.getChildCount() > 0 ? contentWidth(portraitRow) : 0;
+            boolean bar = bookmarkBar != null && bookmarkBar.getVisibility() == View.VISIBLE;
+            if (rowWidth == 0 && !bar) return "nothing to show in the episode pane";
+            if (rowWidth > inner) return "row wider than the episode pane";
+            int height = portraitColumn.getMeasuredHeight();
+            int top = paneBottom - height;
+            // Keep at least about one episode row of the list in view.
+            if (top < titleAt[1] + title.getHeight() + dp(120)) return "episode pane too short";
+            int centerY = (top + visibleBottom) / 2;
+            int left = paneAt[0] + margin + dp(8);
+            int right = paneAt[0] + pane.getWidth() - margin - dp(8);
+            int[] xs = {left + dp(8), (left + right) / 2, right - dp(8)};
+            for (int x : xs) {
+                if (isCovered(pane, x, centerY)) return "episode pane is covered";
+            }
+            sideTop = top;
+            return null;
+        }
+
+        /**
+         * Styles the column for the tablet pane (a strip in the page's background color with a divider
+         * line on top, as the app's sections, taking its touches) or for the phone page (bare, as
+         * before), and colors the page views for the app's theme ({@link PageTheme}): read from the
+         * page's "에피소드" title on every update (a span lookup), else from the status bar at most
+         * every {@link #PORTRAIT_RECHECK_MS}.
+         */
+        private void styleColumn(boolean side, View title) {
+            Boolean fromText = PageTheme.fromText(title);
+            boolean dark;
+            if (fromText != null) {
+                dark = fromText;
+            } else if (pageDark != null && pageDarkFromText) {
+                dark = pageDark; // A remount without the span yet: keep what the page said.
+            } else {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (pageDark == null || now - themeCheckedAt >= PORTRAIT_RECHECK_MS) {
+                    dark = PageTheme.isDark(portraitColumn.getContext());
+                    themeCheckedAt = now;
+                } else {
+                    dark = pageDark;
+                }
+            }
+            if (fromText != null) pageDarkFromText = true;
+            if (pageDark == null || pageDark != dark) {
+                Utils.logDebug("Player overlay: page theme " + (dark ? "dark" : "light")
+                        + (fromText != null ? " (page text)" : " (status bar)"));
+            }
+            boolean recolor = pageDark == null || pageDark != dark;
+            boolean relayout = side != columnStyledSide;
+            if (side == columnStyledSide && !recolor) return;
+            columnStyledSide = side;
+            pageDark = dark;
+            if (recolor) {
+                SeekButtons.restylePage(portraitRow, dark);
+                if (bookmarkBar != null) bookmarkBar.setDark(dark);
+            }
+            if (side) {
+                android.graphics.drawable.GradientDrawable fill = new android.graphics.drawable.GradientDrawable();
+                fill.setColor(PageTheme.strip(dark));
+                android.graphics.drawable.GradientDrawable line = new android.graphics.drawable.GradientDrawable();
+                line.setColor(PageTheme.divider(dark));
+                android.graphics.drawable.LayerDrawable strip = new android.graphics.drawable.LayerDrawable(
+                        new android.graphics.drawable.Drawable[]{line, fill});
+                strip.setLayerInset(1, 0, Math.max(1, dp(1)), 0, 0);
+                portraitColumn.setBackground(strip);
+                if (!relayout) return; // A recolor only: sideFit owns the bottom padding (review theme #3).
+                int pad = sidePadding();
+                portraitColumn.setPadding(pad, dp(8), pad, dp(8));
+                portraitColumn.setGravity(Gravity.CENTER_HORIZONTAL);
+                portraitColumn.setClickable(true);
+            } else {
+                portraitColumn.setBackground(null);
+                portraitColumn.setPadding(0, 0, 0, 0);
+                portraitColumn.setGravity(Gravity.START);
+                portraitColumn.setMinimumWidth(0);
+                portraitColumn.setClickable(false);
+            }
+        }
+
+        /**
+         * The tablet page's episode pane: a vertical scroll view right of the player, starting just
+         * below a "에피소드" title (tab-4 09: title [2070,68][2533,102], pane [2043,116][2560,1600]).
+         * Also remembers the info column below the player ([0,1190][2043,1600]) for the page label.
+         */
+        private View findSideList(View player) {
+            List<View> titles = new ArrayList<>();
+            collectTexts(root, PAGE_EPISODES_TITLE, titles);
+            int[] playerAt = new int[2];
+            player.getLocationInWindow(playerAt);
+            int playerRight = playerAt[0] + player.getWidth();
+            int playerBottom = playerAt[1] + player.getHeight();
+            for (View title : titles) {
+                int[] titleAt = new int[2];
+                title.getLocationInWindow(titleAt);
+                if (titleAt[0] < playerRight - dp(4)) continue;
+                int titleBottom = titleAt[1] + title.getHeight();
+                // The pane is the title's sibling (or a sibling's descendant), not its ancestor.
+                for (ViewParent parent = title.getParent(); parent instanceof ViewGroup && parent != root;
+                        parent = parent.getParent()) {
+                    View pane = findVerticalScroll((View) parent, playerRight - dp(8), titleBottom - dp(4), titleBottom + dp(40));
+                    if (pane == null) continue;
+                    portraitTitle = new WeakReference<>(title);
+                    portraitScroll = new WeakReference<>(pane);
+                    portraitList = new WeakReference<>(pane);
+                    sideInfo = new WeakReference<>(findVerticalScroll(root, playerAt[0] - dp(8),
+                            playerBottom - dp(8), playerBottom + dp(8)));
+                    return pane;
+                }
+            }
+            portraitList = new WeakReference<>(null);
+            return null;
+        }
+
+        /** A shown vertical scroll view whose left is at or after minLeft and whose top is within [minTop, maxTop]. */
+        private View findVerticalScroll(View view, int minLeft, int minTop, int maxTop) {
+            if (view == layer || view.getVisibility() != View.VISIBLE) return null;
+            if (view instanceof android.widget.ScrollView && view.isShown()) {
+                int[] at = new int[2];
+                view.getLocationInWindow(at);
+                if (at[0] >= minLeft && at[1] >= minTop && at[1] <= maxTop) return view;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    View hit = findVerticalScroll(group.getChildAt(i), minLeft, minTop, maxTop);
+                    if (hit != null) return hit;
+                }
+            }
+            return null;
+        }
+
         /** Logs why the portrait row is hidden, once per reason (null: no log). Returns false. */
         private boolean portraitHidden(String reason) {
             if (reason != null && !reason.equals(portraitHidReason)) {
@@ -918,9 +1179,14 @@ public final class PlayerOverlay {
         private static String pageLabel(View scroll, View title) {
             int[] titleAt = new int[2];
             title.getLocationInWindow(titleAt);
+            return pageLabel(scroll, titleAt[1]);
+        }
+
+        /** The two topmost texts of scroll laid out above window y (the tablet info column: all of it). */
+        private static String pageLabel(View scroll, int above) {
             List<int[]> places = new ArrayList<>();
             List<String> texts = new ArrayList<>();
-            collectPageTexts(scroll, titleAt[1], places, texts);
+            collectPageTexts(scroll, above, places, texts);
             if (texts.isEmpty()) return null;
             Integer[] order = new Integer[texts.size()];
             for (int i = 0; i < order.length; i++) order[i] = i;
@@ -967,18 +1233,34 @@ public final class PlayerOverlay {
             return findPortraitPlayer(root);
         }
 
-        /** A player in root's portrait window that spans its width (the player page), or null. */
+        /**
+         * The player of the player page, or null: in a portrait window a player that spans its
+         * width; in a landscape window (tablet side-by-side page, tab-4 09: player
+         * [0,41][2043,1190] of 2560x1600, the episode list in a pane to its right) a player at the
+         * window's left edge that is at least half its width but not full screen.
+         */
         static View findPortraitPlayer(View root) {
             int width = root.getWidth();
             int height = root.getHeight();
-            if (width == 0 || width >= height) return null;
+            if (width == 0 || height == 0) return null;
+            boolean side = width > height;
             for (View player : attachedPlayers()) {
-                if (player.getRootView() != root || !player.isShown()) continue;
-                if (player.getWidth() >= width - 2 && player.getHeight() > 0 && player.getHeight() < height * 0.6f) {
-                    return player;
+                if (player.getRootView() != root || !player.isShown() || player.getHeight() <= 0) continue;
+                if (!side) {
+                    if (player.getWidth() >= width - 2 && player.getHeight() < height * 0.6f) return player;
+                } else if (player.getWidth() >= width * 0.5f && player.getWidth() < width * 0.85f
+                        && player.getHeight() < height * 0.85f) {
+                    int[] at = new int[2];
+                    player.getLocationInWindow(at);
+                    if (at[0] <= 2) return player;
                 }
             }
             return null;
+        }
+
+        /** Whether the player page is the tablet side-by-side layout (a landscape window). */
+        private boolean isSideLayout() {
+            return root.getWidth() > root.getHeight();
         }
 
         private boolean isPortraitList(View list) {
@@ -1124,12 +1406,20 @@ public final class PlayerOverlay {
          * dim, a comment sheet, a dialog (bm-1 D1: the bookmark button stayed over the ⋮ sheet).
          */
         boolean isPageBelowCovered(View player) {
-            View scroll = portraitScroll.get();
-            if (scroll == null || !scroll.isAttachedToWindow() || !player.isAttachedToWindow()) return false;
+            if (!player.isAttachedToWindow()) return false;
             int[] at = new int[2];
             player.getLocationInWindow(at);
             int y = at[1] + player.getHeight() + dp(24);
             if (y >= root.getHeight()) return false;
+            if (isSideLayout()) {
+                // Tablet: the info column below the video (the pane beside it is replaced by comments).
+                View info = portraitSide ? sideInfo.get() : null;
+                if (info == null || !info.isAttachedToWindow()) return false;
+                int width = player.getWidth();
+                return isCovered(info, at[0] + width / 4, y) || isCovered(info, at[0] + width * 3 / 4, y);
+            }
+            View scroll = portraitScroll.get();
+            if (scroll == null || !scroll.isAttachedToWindow()) return false;
             int width = root.getWidth();
             return isCovered(scroll, width / 4, y) || isCovered(scroll, width * 3 / 4, y);
         }

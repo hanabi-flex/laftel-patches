@@ -38,6 +38,10 @@ import app.laftel.extension.player.PlayerOverlay;
  *       texts above its "에피소드" header are the work title and the episode title. Episode list
  *       items are rows with a running time ("23분") as above. The comment preview row starts with
  *       "댓글 N".</li>
+ *   <li>Tablet player page (landscape window, tab-4 09): the video is not full width; below it a
+ *       vertical scroll view holds the titles, synopsis and comment preview (no "에피소드" header:
+ *       the two topmost texts are the titles), and the episode list is a separate vertical scroll
+ *       view to the right below its own "에피소드" title.</li>
  *   <li>Comment sheet: a vertical list with a "댓글 N" header above it. Bodies are the texts that
  *       are not inside a pressable (user name, like and reply buttons) and are not a time, "더 보기"
  *       or the spoiler notice (the hidden text of a spoiler is never rendered).</li>
@@ -243,28 +247,13 @@ final class TextTargets {
 
         // Portrait player page (the work detail screen, when visible, is never one).
         View page = tabs == null ? pageScroll(root, text) : null;
-        if (page != null) {
-            View row = clickableAncestor(text, page);
-            if (row != null && isCommentPreview(row, text)) return new Match(TextCopy.PLAYER_COMMENT);
-            if (isEpisodeTitle(text, page)) return new Match(TextCopy.PLAYER_EPISODE);
-            View header = findText(page, EPISODES_TAB);
-            if (header == null || top(text) >= top(header)) return null;
-            if (isTopTwo(page, text, top(header))) return new Match(TextCopy.PLAYER_TITLE);
-            // Below the titles and above "에피소드": the episode synopsis (often collapsed, one
-            // text per line with "...더 보기"). Buttons there are pressable texts.
-            if (MORE.matcher(value).matches()) return null;
-            if (row != null && collapsedContainer(text) == null && lineBlock(text) == null
-                    && !MORE_SUFFIX.matcher(value).find()
-                    && !(isOnlyText(row, text) && text.getWidth() >= page.getWidth() * 0.6f)) {
-                return null; // A button on the page.
-            }
-            if (collapsedContainer(text) == null) {
-                // Exactly two lines that fit: line texts without "...더 보기" (GradientClippedText).
-                View block = lineBlock(text);
-                if (block != null) return new Match(TextCopy.PLAYER_SYNOPSIS, joinLines(block));
-            }
-            return new Match(TextCopy.PLAYER_SYNOPSIS);
-        }
+        if (page != null) return pageMatch(text, value, page, false);
+
+        // Tablet player page: the info column below the video, and the episode pane to its right.
+        View infoColumn = tabs == null ? sideInfoScroll(root, text) : null;
+        if (infoColumn != null) return pageMatch(text, value, infoColumn, true);
+        View pane = tabs == null ? sidePane(root, text) : null;
+        if (pane != null) return isEpisodeTitle(text, pane) ? new Match(TextCopy.PLAYER_EPISODE) : null;
 
         // Work detail screen.
         if (tabs != null) {
@@ -283,6 +272,46 @@ final class TextTargets {
             }
         }
         return null;
+    }
+
+    /**
+     * A text of the player page. Phone: the page scroll view, where the titles and the synopsis are
+     * above its "에피소드" header. Tablet (side): the info column, which has no header (the episode
+     * list is a separate pane), so all of it is above.
+     */
+    private static Match pageMatch(TextView text, String value, View page, boolean side) {
+        View row = clickableAncestor(text, page);
+        if (row != null && isCommentPreview(row, text)) return new Match(TextCopy.PLAYER_COMMENT);
+        if (isEpisodeTitle(text, page)) return new Match(TextCopy.PLAYER_EPISODE);
+        int above = Integer.MAX_VALUE;
+        if (side) {
+            // No "에피소드" header in the info column: the comment preview ("댓글 N") ends the
+            // synopsis part (review #4).
+            TextView comments = firstCommentHeader(page);
+            if (comments != null) {
+                if (top(text) >= top(comments)) return null;
+                above = top(comments);
+            }
+        } else {
+            View header = findText(page, EPISODES_TAB);
+            if (header == null || top(text) >= top(header)) return null;
+            above = top(header);
+        }
+        if (isTopTwo(page, text, above)) return new Match(TextCopy.PLAYER_TITLE);
+        // Below the titles and above "에피소드": the episode synopsis (often collapsed, one
+        // text per line with "...더 보기"). Buttons there are pressable texts.
+        if (MORE.matcher(value).matches()) return null;
+        if (row != null && collapsedContainer(text) == null && lineBlock(text) == null
+                && !MORE_SUFFIX.matcher(value).find()
+                && !(isOnlyText(row, text) && text.getWidth() >= page.getWidth() * 0.6f)) {
+            return null; // A button on the page.
+        }
+        if (collapsedContainer(text) == null) {
+            // Exactly two lines that fit: line texts without "...더 보기" (GradientClippedText).
+            View block = lineBlock(text);
+            if (block != null) return new Match(TextCopy.PLAYER_SYNOPSIS, joinLines(block));
+        }
+        return new Match(TextCopy.PLAYER_SYNOPSIS);
     }
 
     // ---- 신작톡 ----
@@ -626,6 +655,66 @@ final class TextTargets {
             for (View scroll = scrollAncestor(text, ScrollView.class); scroll != null;
                     scroll = scrollAncestor(scroll, ScrollView.class)) {
                 if (Math.abs(top(scroll) - bottom) <= dp(root, 8) && findText(scroll, EPISODES_TAB) != null) {
+                    return scroll;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * A player of the tablet player page (landscape window): not full screen, at least half the
+     * window wide, with the episode list in a pane to its right (tab-4 09: player [0,41][2043,1190]
+     * in a 2560x1600 window). Null in a portrait window and for a full screen player.
+     */
+    private static List<View> sidePlayers(View root) {
+        List<View> result = new ArrayList<>();
+        if (root.getWidth() <= root.getHeight()) return result;
+        // The same player the overlay uses for the page (review #7).
+        View player = PlayerOverlay.pagePlayer(root);
+        if (player != null) result.add(player);
+        return result;
+    }
+
+    /** The topmost "댓글 N" text in view, or null. */
+    private static TextView firstCommentHeader(View view) {
+        List<TextView> texts = new ArrayList<>();
+        collectTexts(view, texts);
+        TextView best = null;
+        for (TextView t : texts) {
+            if (COMMENT_HEADER.matcher(t.getText().toString().trim()).matches() && (best == null || top(t) < top(best))) {
+                best = t;
+            }
+        }
+        return best;
+    }
+
+    /** Tablet player page: the vertical scroll view right below the player (titles, synopsis, comments). */
+    private static View sideInfoScroll(View root, TextView text) {
+        for (View player : sidePlayers(root)) {
+            int bottom = top(player) + player.getHeight();
+            for (View scroll = scrollAncestor(text, ScrollView.class); scroll != null;
+                    scroll = scrollAncestor(scroll, ScrollView.class)) {
+                if (Math.abs(top(scroll) - bottom) <= dp(root, 8) && Math.abs(left(scroll) - left(player)) <= dp(root, 8)
+                        && scroll.getWidth() <= player.getWidth() + dp(root, 8)) {
+                    return scroll;
+                }
+            }
+        }
+        return null;
+    }
+
+    /** Tablet player page: the episode pane, a vertical scroll view right of the player below an "에피소드" title. */
+    private static View sidePane(View root, TextView text) {
+        for (View player : sidePlayers(root)) {
+            int right = left(player) + player.getWidth();
+            for (View scroll = scrollAncestor(text, ScrollView.class); scroll != null;
+                    scroll = scrollAncestor(scroll, ScrollView.class)) {
+                if (left(scroll) < right - dp(root, 8)) continue;
+                ViewParent parent = scroll.getParent();
+                View title = parent instanceof View ? findText((View) parent, EPISODES_TAB) : null;
+                if (title != null && !isDescendant(title, scroll) && top(title) < top(scroll)
+                        && top(scroll) - (top(title) + title.getHeight()) <= dp(root, 40)) {
                     return scroll;
                 }
             }

@@ -9,6 +9,14 @@
 
 ## 📥 사용법
 
+아래 버튼을 누르거나, Morphe Manager에 이 저장소 주소(https://github.com/hanabi-flex/laftel-patches)를 직접 추가합니다.
+
+<a href="https://morphe.software/add-source?github=hanabi-flex/laftel-patches">
+  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
+</a>
+
+패치 번들을 직접 내려받아 적용하려면:
+
 1. [Releases](https://github.com/hanabi-flex/laftel-patches/releases)에서 `patches-<version>.mpp`를 내려받습니다.
 2. [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop)이나 Morphe Manager에 패치 번들로 추가합니다.
 3. 라프텔 **3.124.0** APK(또는 `.apks` 분할 번들)를 고르고, 원하는 패치를 켜서 적용합니다. 모든 패치는 기본으로 꺼져 있습니다.
@@ -24,7 +32,7 @@
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.1.0](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.1.0)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`main`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**13 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.2.0-dev.3](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.2.0-dev.3)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**13 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
@@ -43,8 +51,8 @@
 | **Long press speed** | 길게 눌러 빨리 재생하는 기능의 배속을 바꾸거나 끄고, 가로 전체 화면 플레이어에 켜고 끄는 스위치를 추가합니다. |
 | **Seek buttons** | 가로 전체 화면 플레이어 왼쪽 아래와 세로 플레이어 에피소드 목록 아래에 1초·1프레임 앞뒤 이동 버튼과 재생 위치 표시를 추가합니다. |
 | **Quality and speed buttons** | 가로 전체 화면 플레이어 오른쪽 아래에 현재 화질·배속을 보여 주는 버튼을 추가합니다. 누르면 라프텔의 메뉴가 열립니다. |
-| **Subtitle button** | 자막이 있는 에피소드에서 가로 전체 화면 플레이어 오른쪽 위에 자막 켬·끔 버튼을 추가합니다. |
-| **Moment trim buttons** | 모먼트 만들기 화면에 구간의 시작과 끝을 1초씩 옮기는 버튼과 가장자리 자동 스크롤을 잠시 끄는 스위치를 추가합니다. 실험적 기능입니다. |
+| **Subtitle button** | 자막이 있는 에피소드에서 가로 전체 화면 플레이어 오른쪽 위에 자막을 켜고 끄는 스위치를 추가합니다. |
+| **Moment trim buttons** | 모먼트 만들기 화면에 구간의 시작과 끝을 1초씩 옮기는 버튼과 가장자리 자동 스크롤을 잠시 끄는 스위치를 추가합니다. 끝을 옮기면 미리보기를 끝 1~5초 전부터 재생합니다. 실험적 기능입니다. |
 | **Playback bookmarks** | 플레이어에 끌어서 옮길 수 있는 북마크 버튼을 띄워 지금 재생 위치를 에피소드별로 저장합니다. 세로 플레이어 에피소드 목록 아래의 북마크를 누르면 그 위치로 이동하고, 길게 누르면 그 위치에서 모먼트 만들기를 엽니다. 패치 설정에서 JSON으로 가져오고 내보낼 수 있습니다. |
 | **Copy text** | 작품명, 에피소드 제목·줄거리, 작품 정보의 줄거리·성우 정보·제작 정보, 댓글, 신작톡 글과 댓글을 길게 누르면 잘린 부분까지 전체 내용을 창에 보여 줍니다. 일부를 골라 복사하거나 한 번에 전체를 복사할 수 있습니다. 패치 설정에서 화면별 항목을 체크박스로 고르거나 대상을 '모든 텍스트'로 넓힐 수 있습니다. |
 
