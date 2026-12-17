@@ -6,6 +6,7 @@ import android.content.SharedPreferences;
 import android.content.res.ColorStateList;
 import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.os.Handler;
 import android.os.Looper;
@@ -23,8 +24,9 @@ import app.laftel.extension.shared.Utils;
 
 /**
  * Seek buttons: 1 second and 1 frame back and forward, at the bottom left of the full screen
- * player (see {@link PlayerOverlay}). They call the player's own seek, the one JS uses, so the
- * app's controls follow through their usual progress events.
+ * player and, as a separate setting, below the episode list of the portrait player page (see
+ * {@link PlayerOverlay}). They call the player's own seek, the one JS uses, so the app's controls
+ * follow through their usual progress events.
  *
  * A frame step moves the position by 1/24 s (about 42 ms): anime is 24 (23.976) fps, and the
  * frame rate of the stream is not readable without obfuscated Media3 calls. The step starts from
@@ -43,6 +45,7 @@ public final class SeekButtons {
 
     private static final String PREF = "player.seek_buttons";
     private static final String PREF_READOUT = "player.seek_readout";
+    private static final String PREF_PORTRAIT = "player.seek_buttons_portrait";
 
     /** Position readout after the buttons. */
     public static final int READOUT_OFF = 0;
@@ -50,6 +53,9 @@ public final class SeekButtons {
     public static final int READOUT_FRAME = 2;
 
     private static final long READOUT_INTERVAL_MS = 50;
+
+    /** Background of the buttons on the portrait page. */
+    private static final int PAGE_PILL_COLOR = 0xE6333333;
 
     static final double SECOND_MS = 1000;
     static final double FRAME_MS = 1000.0 / 24.0;
@@ -98,6 +104,24 @@ public final class SeekButtons {
         return true;
     }
 
+    /** The portrait player setting (below the episode list). On by default. */
+    public static boolean isPortraitOn() {
+        SharedPreferences prefs = PatchSettings.prefs();
+        return prefs == null || prefs.getBoolean(PREF_PORTRAIT, true);
+    }
+
+    /** Saves the portrait setting and updates open players right away. */
+    public static boolean setPortraitOn(boolean on) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        if (!prefs.edit().putBoolean(PREF_PORTRAIT, on).commit()) {
+            prefs.edit().putBoolean(PREF_PORTRAIT, !on).apply();
+            return false;
+        }
+        PlayerOverlay.refreshAll();
+        return true;
+    }
+
     /** The position readout setting. Milliseconds by default. */
     public static int getReadout() {
         SharedPreferences prefs = PatchSettings.prefs();
@@ -131,21 +155,45 @@ public final class SeekButtons {
 
     /** What the buttons row is built from; the overlay rebuilds the row when this changes. */
     static int layoutKey() {
-        return isOn() ? 1 + getReadout() : 0;
+        return ((isOn() ? 1 : 0) + (isPortraitOn() ? 2 : 0)) * 4 + getReadout();
     }
 
-    static void addButtons(LinearLayout row, PlayerSupplier supplier) {
+    /**
+     * Adds the buttons and the readout to the row. On the full screen player they are plain
+     * white text over the video; on the portrait page ({@code onPage}) they are white text on dark
+     * pills, readable on the page in light and dark theme.
+     */
+    static void addButtons(LinearLayout row, PlayerSupplier supplier, boolean onPage) {
         Context context = row.getContext();
-        row.addView(button(context, "-1s", "1초 뒤로", supplier, -SECOND_MS, REPEAT_SECOND_MS));
-        row.addView(button(context, "-1f", "1프레임 뒤로", supplier, -FRAME_MS, REPEAT_FRAME_MS));
-        row.addView(button(context, "+1f", "1프레임 앞으로", supplier, FRAME_MS, REPEAT_FRAME_MS));
-        row.addView(button(context, "+1s", "1초 앞으로", supplier, SECOND_MS, REPEAT_SECOND_MS));
+        row.addView(button(context, "-1s", "1초 뒤로", supplier, -SECOND_MS, REPEAT_SECOND_MS, onPage));
+        row.addView(button(context, "-1f", "1프레임 뒤로", supplier, -FRAME_MS, REPEAT_FRAME_MS, onPage));
+        row.addView(button(context, "+1f", "1프레임 앞으로", supplier, FRAME_MS, REPEAT_FRAME_MS, onPage));
+        row.addView(button(context, "+1s", "1초 앞으로", supplier, SECOND_MS, REPEAT_SECOND_MS, onPage));
         int readout = getReadout();
-        if (readout != READOUT_OFF) row.addView(readout(context, supplier, readout));
+        if (readout != READOUT_OFF) row.addView(readout(context, supplier, readout, onPage));
+    }
+
+    /** Pill background and spacing for a view on the portrait page. */
+    private static void stylePill(TextView view, boolean onPage, boolean clickable) {
+        if (!onPage) return;
+        float density = view.getResources().getDisplayMetrics().density;
+        GradientDrawable pill = new GradientDrawable();
+        pill.setColor(PAGE_PILL_COLOR);
+        pill.setCornerRadius(20 * density);
+        view.setBackground(clickable
+                ? new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), pill, null)
+                : pill);
+        view.setShadowLayer(0, 0, 0, 0);
+        LinearLayout.LayoutParams params = view.getLayoutParams() instanceof LinearLayout.LayoutParams
+                ? (LinearLayout.LayoutParams) view.getLayoutParams()
+                : new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT);
+        params.rightMargin = Math.round(6 * density);
+        view.setLayoutParams(params);
     }
 
     /** The position readout. Its width is fixed so a changing value does not relayout the window. */
-    private static View readout(Context context, PlayerSupplier supplier, int mode) {
+    private static View readout(Context context, PlayerSupplier supplier, int mode, boolean onPage) {
         float density = context.getResources().getDisplayMetrics().density;
         TextView view = new TextView(context);
         view.setTextColor(0xFFFFFFFF);
@@ -162,6 +210,7 @@ public final class SeekButtons {
         view.setLayoutParams(new LinearLayout.LayoutParams(
                 (int) Math.ceil(widest) + 2 * horizontal, Math.round(40 * density)));
         view.setText(format(mode, -1));
+        stylePill(view, onPage, false);
 
         Handler handler = new Handler(Looper.getMainLooper());
         Runnable tick = new Runnable() {
@@ -216,7 +265,7 @@ public final class SeekButtons {
 
     @SuppressLint("ClickableViewAccessibility")
     private static View button(Context context, String label, String description,
-                               PlayerSupplier supplier, double deltaMs, long repeatMs) {
+                               PlayerSupplier supplier, double deltaMs, long repeatMs, boolean onPage) {
         float density = context.getResources().getDisplayMetrics().density;
         TextView view = new TextView(context);
         view.setText(label);
@@ -231,6 +280,7 @@ public final class SeekButtons {
         view.setPadding(horizontal, 0, horizontal, 0);
         view.setMinHeight(Math.round(40 * density));
         view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), null, null));
+        stylePill(view, onPage, true);
         view.setClickable(true);
 
         view.setOnClickListener(v -> step(supplier, deltaMs, description));

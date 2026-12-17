@@ -16,7 +16,7 @@
 | 툴체인 | Gradle 9.9.4 wrapper, plugin `software.morphe.patches` 2.3.1, `morphe-patcher` 2.9.0, Morphe Desktop 2.7.0 |
 | 필수 환경 | **JDK 21**, **Android SDK** (`platforms;android-37.0`, `build-tools;36.0.0`). 확장 모듈이 AGP로 빌드되므로 SDK가 없으면 빌드 불가 |
 | 네임스페이스 | Gradle group / Kotlin 패키지 `app.laftel`, 확장 Java 패키지 `app.laftel.extension` |
-| 구현된 패치 | `Hide Loop`, `Patch settings`, `Library tab`, `Tab order` (모두 `default = false`). 내부 패치: CodePush 고정, 런타임 번들 |
+| 구현된 패치 | `Hide Loop`, `Patch settings`, `Library tab`, `Tab order`, `Playback speeds`, `Long press speed`, `Seek buttons`, `Quality and speed buttons`, `Subtitle button`, `Moment trim buttons`, `Playback bookmarks`, `Copy text` (모두 `default = false`). 내부 패치: CodePush 고정, 런타임 번들, 플레이어 오버레이 |
 | 저장소 | https://github.com/hanabi-flex/laftel-patches (Public), 작업 브랜치 `dev` (§7.1) |
 
 대상 앱의 상세 프로파일은 [docs/analysis/laftel-3.124.0.md](docs/analysis/laftel-3.124.0.md)에 있습니다. 패치 작업 전에 반드시 읽으세요.
@@ -131,7 +131,8 @@
   - `bytecodePatch`, `resourcePatch`, `rawResourcePatch`, `fingerprint { }` DSL, `get(path)`는 deprecated이므로 쓰지 않습니다.
 - 사용자에게 보이는 패치는 `@Suppress("unused") val fooBarPatch = patch(name = "Foo bar", description = "Does X.")`로 선언합니다.
   - 이름은 동작을 나타내는 sentence case로 씁니다.
-  - 설명은 3인칭 현재형으로 쓰고 마침표로 끝냅니다.
+  - 설명은 한국어로, "~합니다." 형태의 현재형 문장으로 씁니다 (사용자 지정, 2026-12-16: 사용자 대부분이 한국어 사용자). Morphe Manager와 `PATCHES.md`에 그대로 보입니다. 앱 화면의 용어(패치 설정, 나의 보관함, 루프, 가로 전체 화면, 에피소드 등)를 그대로 쓰고, CodePush·딥링크 같은 개발 용어는 풀어 씁니다. 옵션의 `title`/`description`도 같습니다.
+  - 패치 이름(`name`)은 영어로 둡니다. 사용자의 저장된 선택과 `-Include`가 이름으로 패치를 찾습니다.
 - 내부 배관용 패치는 이름 없이 `patch { }`로 만들고 `dependsOn`으로만 끌어옵니다. UI에 표시되지 않습니다.
 - 확장 코드를 호출하는 패치는 반드시 `dependsOn(sharedExtensionPatch)`를 선언합니다. 이 패치가 `extensions/extension.mpe`를 병합하고 Context를 주입합니다.
 - 옵션 팩토리의 첫 인자는 `key`입니다. 예: `booleanOption(key = "...", default = true, title = "...")`. 문서 예제의 `name =`은 2.9.0에서 컴파일되지 않습니다.
@@ -221,9 +222,13 @@
 - 커밋은 Conventional Commits 형식입니다:
   - `feat(Laftel - <Patch name>): ...`
   - `fix(...)`
-  - `bump(Laftel): add support for \`x.y.z\``
+  - `bump(Laftel): \`x.y.z\` 지원 추가`
   - `chore: ...`
   - `fix`, `feat`, `bump`, `perf`는 릴리스를 만듭니다.
+- **커밋 설명과 본문은 한국어로 씁니다.** 릴리스 노트(GitHub Releases, `CHANGELOG.md`)가 커밋 제목에서 만들어지고, 라프텔은 국내 전용 서비스라 사용자 대부분이 한국어 사용자입니다 (사용자 지정, 2026-12-16).
+  - 타입(`feat` 등)과 범위의 패치 이름(`Laftel - Seek buttons`)은 영어 그대로 둡니다. 패치 이름은 식별자입니다.
+  - 설명은 사용자 입장에서 무엇이 바뀌었는지 씁니다. 예: `feat(Laftel - Seek buttons): 세로 플레이어 에피소드 목록 아래에 이동 버튼 추가`
+  - 릴리스 노트의 섹션 제목(`.releaserc`의 `presetConfig.types`)은 영어로 둡니다: `✨ New Features`, `🔧 Improvements`, `🐛 Bug Fixes`, `🚀 Updated App Support`. Morphe 앱이 한국어 제목의 체인지로그를 제대로 인식하지 못합니다 (사용자 지정, 2026-12-17).
 - **생성 파일은 손으로 수정하지 않습니다.** 대상: `patches-list.json`, `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`.
 - 다음 파일은 사용자가 요청할 때만 수정합니다: `.github/workflows/release.yml`, `.releaserc`, `.github/scripts/*`. 새 릴리스 스크립트를 만들지 않습니다.
 - 버전 카탈로그의 `morphe-patcher`를 Morphe Desktop 번들 버전(2.7.0 → patcher 2.9.0)보다 높이지 않습니다. 높이면 Desktop이 번들을 거부합니다.
@@ -237,7 +242,7 @@
 | 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Public**, 2026-12-16 전환). 기본 브랜치 `dev`. `main`은 안정 릴리스용 (첫 프리 릴리스 `v1.0.0-dev.1`) |
 | 커밋 작성자 | 저장소 로컬 `user.name`/`user.email`(GitHub noreply)로 설정돼 있습니다. 바꾸거나 전역 설정을 만들지 않습니다 |
 | GitHub CLI | `C:\Program Files\GitHub CLI\gh.exe`. 설치 전에 열린 셸에는 PATH가 없을 수 있으니 전체 경로로 부릅니다. 로그인과 토큰 범위는 `gh auth status`로 확인합니다 |
-| GitHub Actions | 저장소 설정에서 **꺼져 있습니다** (2026-12-15). 켜는 것은 사용자가 요청할 때만 합니다 |
+| GitHub Actions | **켜져 있습니다** (2026-12-16). `dev` push마다 Release 워크플로가 돌고, `fix`/`feat`/`bump`/`perf` 커밋이면 사전 릴리스를 만듭니다 |
 | 로컬 설정 | `core.longpaths=true`(저장소 로컬). 시스템 `core.autocrlf=true`라 저장소에는 LF로 들어갑니다. `LF will be replaced by CRLF` 경고는 무시해도 됩니다 |
 
 - **커밋**은 사용자가 요청할 때 합니다. 커밋 전에 `git status`로 §8.2의 커밋 금지 대상(`apks/`, `work/`, `tools/` 내용, APK, 키, `local.properties`)이 없는지 확인합니다.
@@ -245,7 +250,7 @@
 - **push**는 사용자 확인 후 `git push`(이미 `origin/dev` 추적 중)로 합니다. force push는 하지 않습니다.
 - `.github/workflows/` 파일이 바뀐 커밋을 push하려면 토큰에 `workflow` 범위가 필요합니다. 없으면 `refusing to allow an OAuth App ... without workflow scope`로 거부됩니다.
   - `gh auth refresh -h github.com -s workflow`를 백그라운드로 실행하고, 출력된 일회용 코드를 사용자에게 전달해 브라우저에서 승인받습니다.
-- Actions를 켜면 `dev` push마다 semantic-release가 사전 릴리스를 만들고 CHANGELOG 등을 `dev`에 커밋합니다. 그 뒤로는 작업 전에 `git pull --rebase`를 먼저 합니다.
+- `dev` push마다 semantic-release가 사전 릴리스를 만들고 CHANGELOG 등을 `dev`에 커밋합니다. 그래서 작업 전에 `git pull --rebase`를 먼저 합니다. 첫 릴리스 `v1.0.0-dev.1`은 Actions를 켜기 전에 수동으로 만들었습니다.
 - 새 PC에서 클론하는 절차는 [docs/workflow.md §1.3](docs/workflow.md)에 있습니다.
 
 ## 8. 범위와 안전 규칙 (에이전트 필수)

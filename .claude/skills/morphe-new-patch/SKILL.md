@@ -15,7 +15,7 @@ description: Create a new Morphe patch for Laftel in this repo (Fingerprints.kt 
   - `<feature>`: 소문자 한 단어
 - 파일: `Fingerprints.kt`, `<Feature>Patch.kt`
 - 확장 Java: `extensions/extension/src/main/java/app/laftel/extension/<feature>/<Feature>Patch.java`
-- 패치 이름은 동작을 나타내는 sentence case로 짓습니다. 예: "Disable telemetry". 설명은 3인칭 현재형으로 쓰고 마침표로 끝냅니다.
+- 패치 이름은 동작을 나타내는 sentence case로 짓습니다. 예: "Disable telemetry". 설명은 한국어 현재형 문장("~합니다.")으로 씁니다 (AGENTS.md §5.1).
 - Kotlin 값 이름은 `<camelCase>Patch`입니다. 예: `disableTelemetryPatch`.
 
 ## 2. Fingerprints.kt
@@ -58,7 +58,7 @@ private const val EXTENSION_CLASS = "Lapp/laftel/extension/example/ExamplePatch;
 @Suppress("unused")
 val examplePatch = patch(
     name = "Example",
-    description = "Logs the example event instead of sending it.",
+    description = "예시 이벤트를 보내지 않고 로그로만 남깁니다.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
@@ -121,4 +121,4 @@ public final class ExamplePatch {
 
 - `patch-reviewer` 서브에이전트로 diff를 검토합니다.
 - 분석 기록(findings)의 검증 상태를 업데이트합니다.
-- 커밋 메시지: `feat(Laftel - Example): Add \`Example\` patch` (git이 설치돼 있고 사용자가 요청했을 때만 커밋합니다)
+- 커밋 메시지: `feat(Laftel - Example): <무엇이 바뀌는지 한국어로>` (예: `feat(Laftel - Example): 예시 기능 추가`. 설명은 한국어, AGENTS.md §7) (git이 설치돼 있고 사용자가 요청했을 때만 커밋합니다)

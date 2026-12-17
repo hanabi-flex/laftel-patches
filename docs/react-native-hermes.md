@@ -190,7 +190,7 @@ private const val EXTENSION_CLASS = "Lapp/laftel/extension/network/NetworkHooks;
 @Suppress("unused")
 val logNetworkRequestsPatch = patch(
     name = "Log network requests",
-    description = "Logs the method, host, path and status code of React Native HTTP requests to logcat.",
+    description = "React Native HTTP 요청의 메서드, 호스트, 경로, 상태 코드를 logcat에 남깁니다.",
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)

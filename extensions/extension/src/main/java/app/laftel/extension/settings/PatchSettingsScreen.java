@@ -15,6 +15,7 @@ import android.graphics.Path;
 import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
+import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
 import android.net.Uri;
 import android.os.Build;
@@ -27,6 +28,7 @@ import android.view.Window;
 import android.view.WindowInsets;
 import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -43,13 +45,17 @@ import java.util.Set;
 
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.player.BookmarkBackup;
+import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
+import app.laftel.extension.moment.MomentTrim;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.player.SubtitleButton;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.text.TextCopy;
 
 /**
  * Full-screen patch settings screen, drawn over MainActivity as a Dialog so no manifest change
@@ -57,8 +63,13 @@ import app.laftel.extension.shared.Utils;
  */
 final class PatchSettingsScreen {
 
-    /** Page that Laftel's former "오픈소스 라이센스" row opened (WebSoftwareLicense screen). */
-    static final String LICENSE_URL = "https://policy.laftel.net/software-license/";
+    /**
+     * Deep link that opens Laftel's own license screen (WebSoftwareLicenseScreen): the Patch settings
+     * bundle edit points this existing path at it (TEMPORARY choice, findings §8.2). The license web
+     * page works only inside the app's WebView, which sends it the license list; in a browser it
+     * redirects to its 404 page (findings §8.1).
+     */
+    static final String LICENSE_DEEP_LINK = "laftel://inventory/shorts";
 
     private static final int PURPLE = 0xFF816BFF;
 
@@ -87,7 +98,7 @@ final class PatchSettingsScreen {
      * icon style that the current screen set is a reliable proxy: dark icons mean a light screen.
      */
     @SuppressWarnings("deprecation")
-    private static boolean isDarkTheme(Activity activity) {
+    static boolean isDarkTheme(Activity activity) {
         try {
             Window window = activity.getWindow();
             if (window != null) {
@@ -214,11 +225,32 @@ final class PatchSettingsScreen {
         }
 
         private void dismissQuietly() {
+            boolean openLicenses = openLicensesOnClose;
+            openLicensesOnClose = false;
             try {
                 if (dialog.isShowing()) dialog.dismiss();
             } catch (Throwable ex) {
                 Utils.logException("Failed to close patch settings", ex);
+                return; // Still open: do not navigate behind it.
             }
+            if (openLicenses && !activity.isFinishing() && !activity.isDestroyed()) {
+                openUrl(LICENSE_DEEP_LINK);
+            }
+        }
+
+        /** Set by the license row: open the app's license screen once this screen has closed. */
+        private boolean openLicensesOnClose;
+
+        /**
+         * Closes this screen (asking about a restart first if settings changed) and then opens the
+         * app's license screen through its deep link, inside the app (MainActivity is singleTask, so
+         * RN receives it as a Linking "url" event).
+         */
+        private void openLicenses() {
+            // Already closing (back pressed, animation running): keep that close as it is.
+            if (closing) return;
+            openLicensesOnClose = true;
+            requestClose();
         }
 
         // ---- close / restart ----
@@ -280,6 +312,7 @@ final class PatchSettingsScreen {
                             + "진행 중인 다운로드가 있으면 멈춥니다.")
                     .setPositiveButton("지금 재시작", (d, which) -> {
                         closing = true;
+                        openLicensesOnClose = false; // The app restarts (or the screen just closes).
                         RuntimeBundle.resetCrashGuard();
                         if (!AppRestart.restart(activity)) {
                             // Could not restart: close the screen; settings apply on the next start.
@@ -292,6 +325,8 @@ final class PatchSettingsScreen {
                         dismissAnimated();
                     })
                     .create();
+            // Backing out of the prompt keeps this screen open: forget a pending license request.
+            prompt.setOnCancelListener(d -> openLicensesOnClose = false);
             prompt.setOnShowListener(d -> {
                 prompt.getButton(AlertDialog.BUTTON_POSITIVE).setTextColor(PURPLE);
                 prompt.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(palette.textTertiary);
@@ -406,6 +441,11 @@ final class PatchSettingsScreen {
                             "가로 전체 화면에서 컨트롤이 보일 때 왼쪽 아래에 1초(s), 1프레임(f) 앞뒤로 이동하는 버튼을 둡니다. "
                                     + "1프레임은 24fps 기준(약 42ms)입니다. 길게 누르면 계속 이동합니다.",
                             SeekButtons.isOn(), SeekButtons::setOn));
+                    player.addView(instantSwitchRow("세로 화면 초·프레임 이동 버튼",
+                            "세로 플레이어 화면에서 에피소드 목록 아래 빈 공간에 같은 버튼을 둡니다. "
+                                    + "화면을 스크롤하면 따라 움직이고, 댓글 창이나 메뉴가 열려 있거나 "
+                                    + "목록 아래가 비어 있지 않으면 숨깁니다.",
+                            SeekButtons.isPortraitOn(), SeekButtons::setPortraitOn));
                     player.addView(readoutRow());
                 }
                 if (SpeedBoost.isAvailable()) {
@@ -438,6 +478,34 @@ final class PatchSettingsScreen {
                 }
             }
 
+            // Playback bookmarks.
+            if (Bookmarks.isAvailable()) {
+                buildBookmarkSection(section(list, "재생 위치 북마크"));
+            }
+
+            // Moment editor buttons.
+            if (MomentTrim.isAvailable()) {
+                LinearLayout moment = section(list, "모먼트 만들기");
+                moment.addView(instantSwitchRow("구간 1초 이동 버튼 (실험적)",
+                        "모먼트 만들기 화면의 구간 막대 아래에 시작·끝을 1초씩 옮기는 버튼과 "
+                                + "'가장자리 자동 스크롤' 스위치를 둡니다. 라프텔의 손잡이를 대신 끌어 주는 방식이라 "
+                                + "가끔 빗나가거나 화면 구성이 바뀌면 동작하지 않을 수 있습니다. "
+                                + "저장되는 구간은 라프텔이 초 단위로 반올림하므로 프레임 단위 이동은 없습니다. "
+                                + "자동 스크롤 스위치는 앱을 다시 시작하면 '켬'으로 돌아갑니다.",
+                        MomentTrim.isOn(), MomentTrim::setOn));
+            }
+
+            // Long press on texts.
+            if (TextCopy.isAvailable()) {
+                LinearLayout copy = section(list, "텍스트 보기·복사");
+                copy.addView(instantSwitchRow("길게 눌러 전체 보기·복사",
+                        "글자를 길게 누르면 잘린 부분까지 전체 내용을 창에 보여 줍니다. 창에서 일부를 골라 복사하거나 "
+                                + "'전체 복사'로 한 번에 복사합니다. 플레이어 화면 위에서는 동작하지 않습니다.",
+                        TextCopy.isOn(), TextCopy::setOn));
+                copy.addView(copyScopeRow());
+                copy.addView(copyItemsRow());
+            }
+
             // Patch information.
             LinearLayout info = section(list, "패치 정보");
             info.addView(valueRow("패치 버전", BuildConfig.PATCHES_VERSION));
@@ -450,13 +518,193 @@ final class PatchSettingsScreen {
 
             // Links.
             LinearLayout about = section(list, "정보");
-            about.addView(linkRow("오픈소스 라이센스", () -> openUrl(LICENSE_URL)));
+            about.addView(linkRow("오픈소스 라이센스", this::openLicenses));
 
             TextView footer = text("라프텔에서 제공하지 않는 비공식 패치입니다. 앱에 문제가 생기면 "
                     + "패치하지 않은 앱에서도 같은 문제가 있는지 확인해 주세요.", 12, palette.textTertiary, regular);
             footer.setPadding(dp(16), dp(16), dp(16), 0);
             footer.setLineSpacing(0, 1.3f);
             list.addView(footer);
+        }
+
+        /** Keeps the import sink while the popup is open (BookmarkBackup holds it weakly). */
+        BookmarkBackup.TextSink bookmarkSink;
+
+        private void buildBookmarkSection(LinearLayout body) {
+            body.addView(instantSwitchRow("북마크 버튼",
+                    "플레이어 위에 북마크 버튼을 띄웁니다. 짧게 누르면 지금 재생 위치(초 단위)를 북마크하고, "
+                            + "길게 누르면 마지막으로 추가한 북마크를 지웁니다. 끌어서 플레이어 안 원하는 곳으로 옮길 수 있습니다. "
+                            + "가로 전체 화면 위쪽(자막 버튼 왼쪽)과 세로 화면 북마크 목록의 '북마크' 스위치로도 켜고 끕니다.",
+                    Bookmarks.isButtonOn(), Bookmarks::setButtonOn));
+            body.addView(instantSwitchRow("세로 화면 북마크 목록",
+                    "세로 플레이어 화면의 에피소드 목록 아래에 이 에피소드의 북마크를 보여 줍니다. "
+                            + "누르면 그 위치로 이동하고, 길게 누르면 이동한 뒤 모먼트 만들기를 엽니다"
+                            + "(모먼트를 만들 수 없는 에피소드에서는 아무것도 하지 않습니다). ✕를 누르면 지웁니다.",
+                    Bookmarks.isPortraitListOn(), Bookmarks::setPortraitListOn));
+            body.addView(instantSwitchRow("모먼트 만들기 화면에 표시",
+                    "모먼트 만들기 화면의 구간 막대 아래에 이 에피소드의 북마크 시간을 보여 줍니다(보기 전용).",
+                    Bookmarks.isMomentOn(), Bookmarks::setMomentOn));
+
+            TextView countView = text("", 15, palette.textTertiary, regular);
+            LinearLayout countRow = new LinearLayout(activity);
+            countRow.setOrientation(LinearLayout.HORIZONTAL);
+            countRow.setGravity(Gravity.CENTER_VERTICAL);
+            countRow.setPadding(dp(16), dp(14), dp(16), dp(14));
+            countRow.setMinimumHeight(dp(52));
+            countRow.addView(text("저장된 북마크", 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            countRow.addView(countView);
+            body.addView(countRow);
+            Runnable showCount = () -> {
+                int[] counts = Bookmarks.counts();
+                countView.setText(counts[1] == 0 ? "없음" : "에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개");
+            };
+            showCount.run();
+            refreshers.add(showCount);
+            body.addView(linkRow("가져오기 / 내보내기", this::showBookmarkBackup));
+            body.addView(note("북마크는 에피소드마다 따로 저장됩니다. '가져오기 / 내보내기'에서 JSON을 복사하거나 "
+                    + "파일로 내보내고, 붙여넣거나 파일에서 가져온 뒤 저장하면 그 내용으로 바뀝니다. "
+                    + "앱을 지우거나 데이터를 삭제하면 북마크도 지워지니 미리 백업해 두세요."));
+        }
+
+        /**
+         * The import/export popup: the backup JSON in an editable box, and 파일로 내보내기,
+         * 파일에서 가져오기 (fills the box), 복사하기, 취소, 저장 (replaces the bookmarks with
+         * the box's text).
+         */
+        private void showBookmarkBackup() {
+            Dialog popup = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
+            int panelColor = dark ? 0xFF1E1E1E : 0xFFFFFFFF;
+            int boxColor = dark ? 0xFF2A2A2A : 0xFFF2F2F2;
+            int buttonColor = dark ? 0xFF2E2E2E : 0xFFEDEDED;
+
+            LinearLayout panel = new LinearLayout(activity);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setPadding(dp(20), dp(24), dp(20), dp(20));
+            panel.setBackground(rounded(panelColor, dp(24)));
+
+            TextView title = text("가져오기 / 내보내기", 20, palette.text, bold);
+            title.setGravity(Gravity.CENTER);
+            panel.addView(title, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+            String original = Bookmarks.toJson();
+            EditText box = new EditText(activity);
+            box.setText(original);
+            box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            box.setTextColor(palette.text);
+            box.setTypeface(regular);
+            box.setGravity(Gravity.TOP | Gravity.START);
+            box.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                    | android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
+            box.setHorizontallyScrolling(false);
+            box.setVerticalScrollBarEnabled(true);
+            box.setPadding(dp(16), dp(16), dp(16), dp(16));
+            box.setBackground(rounded(boxColor, dp(16)));
+            int boxHeight = Math.round(activity.getResources().getDisplayMetrics().heightPixels * 0.5f);
+            LinearLayout.LayoutParams boxParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, boxHeight);
+            boxParams.topMargin = dp(20);
+            panel.addView(box, boxParams);
+
+            LinearLayout files = new LinearLayout(activity);
+            files.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout actions = new LinearLayout(activity);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+
+            files.addView(popupButton("파일로 내보내기", buttonColor, palette.text, () -> {
+                String json = box.getText().toString();
+                try {
+                    Bookmarks.validate(json);
+                } catch (org.json.JSONException ex) {
+                    BookmarkBackup.notABackup(activity, ex);
+                    return;
+                }
+                BookmarkBackup.exportFile(activity, json);
+            }), popupWeight(1f, 0));
+            bookmarkSink = box::setText;
+            files.addView(popupButton("파일에서 가져오기", buttonColor, palette.text,
+                    () -> BookmarkBackup.importFile(activity, bookmarkSink)), popupWeight(1f, dp(12)));
+
+            actions.addView(popupButton("복사하기", buttonColor, palette.text,
+                    () -> BookmarkBackup.copyToClipboard(activity, box.getText().toString())), popupWeight(1.3f, 0));
+            actions.addView(popupButton("취소", buttonColor, palette.text, popup::dismiss), popupWeight(1f, dp(12)));
+            actions.addView(popupButton("저장", dark ? 0xFFFFFFFF : 0xFF121212, dark ? 0xFF121212 : 0xFFFFFFFF, () -> {
+                String json = box.getText().toString();
+                if (json.equals(original)) {
+                    popup.dismiss();
+                    return;
+                }
+                try {
+                    int[] counts = Bookmarks.replace(json);
+                    Utils.logInfo("Bookmarks: replaced from the popup, " + counts[1] + " bookmarks");
+                    Toast.makeText(activity, counts[1] == 0 ? "북마크를 모두 지웠습니다."
+                            : "저장했습니다: 에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개",
+                            Toast.LENGTH_LONG).show();
+                    refreshAll();
+                    popup.dismiss();
+                } catch (org.json.JSONException ex) {
+                    BookmarkBackup.notABackup(activity, ex);
+                }
+            }), popupWeight(1f, dp(12)));
+
+            LinearLayout.LayoutParams filesParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            filesParams.topMargin = dp(20);
+            panel.addView(files, filesParams);
+            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            actionsParams.topMargin = dp(12);
+            panel.addView(actions, actionsParams);
+
+            popup.setContentView(panel);
+            BookmarkBackup.TextSink popupSink = bookmarkSink;
+            popup.setOnDismissListener(d -> {
+                BookmarkBackup.clearSink(popupSink);
+                if (bookmarkSink == popupSink) bookmarkSink = null;
+            });
+            Window window = popup.getWindow();
+            if (window != null) {
+                window.setBackgroundDrawable(new ColorDrawable(Color.TRANSPARENT));
+                int width = Math.min(activity.getResources().getDisplayMetrics().widthPixels - dp(32), dp(480));
+                window.setLayout(width, ViewGroup.LayoutParams.WRAP_CONTENT);
+                window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+            }
+            popup.show();
+            Utils.logDebug("Bookmarks: import/export popup shown");
+        }
+
+        private TextView popupButton(String label, int background, int color, Runnable action) {
+            TextView button = text(label, 16, color, regular);
+            button.setGravity(Gravity.CENTER);
+            button.setSingleLine(true);
+            button.setMinHeight(dp(52));
+            button.setPadding(dp(8), 0, dp(8), 0);
+            button.setBackground(new RippleDrawable(ColorStateList.valueOf(palette.ripple),
+                    rounded(background, dp(26)), null));
+            button.setClickable(true);
+            button.setOnClickListener(v -> {
+                try {
+                    action.run();
+                } catch (Throwable ex) {
+                    Utils.logException("Bookmarks: popup action failure", ex);
+                }
+            });
+            return button;
+        }
+
+        private LinearLayout.LayoutParams popupWeight(float weight, int leftMargin) {
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, weight);
+            params.leftMargin = leftMargin;
+            return params;
+        }
+
+        private static GradientDrawable rounded(int color, float radius) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(radius);
+            return drawable;
         }
 
         private LinearLayout section(LinearLayout list, String title) {
@@ -890,6 +1138,152 @@ final class PatchSettingsScreen {
             return row;
         }
 
+        private View copyScopeRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            texts.addView(text("대상", 16, palette.text, regular));
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            summary.setEllipsize(null);
+            texts.addView(summary);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(16); // The summary wraps over several lines; keep them apart.
+            row.addView(value, valueParams);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> {
+                int current = TextCopy.getScope();
+                value.setText(TextCopy.describeScope(current));
+                summary.setText(TextCopy.scopeSummary(current));
+            };
+            refresh.run();
+            refreshers.add(refresh);
+            row.setOnClickListener(v -> showCopyScopeDialog());
+            return row;
+        }
+
+        /** Checkboxes for the items of the "고른 항목" scope; inactive while every text is a target. */
+        private View copyItemsRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView title = text("항목 선택", 16, palette.text, regular);
+            texts.addView(title);
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            summary.setEllipsize(null);
+            texts.addView(summary);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(16);
+            row.addView(value, valueParams);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> {
+                boolean active = TextCopy.getScope() != TextCopy.SCOPE_ALL;
+                row.setEnabled(active);
+                row.setClickable(active);
+                title.setAlpha(active ? 1f : 0.4f);
+                value.setAlpha(active ? 1f : 0.4f);
+                chevron.setAlpha(active ? 1f : 0.25f);
+                value.setText(TextCopy.countItemsOn() + "/" + TextCopy.ITEMS.length);
+                summary.setText(active
+                        ? "어느 화면의 어떤 글자에서 동작할지 고릅니다."
+                        : "대상이 '모든 텍스트'라 쓰지 않습니다. 모든 글자에서 동작합니다.");
+            };
+            // setOnClickListener makes the row clickable: set it before refresh decides that.
+            row.setOnClickListener(v -> {
+                if (TextCopy.getScope() != TextCopy.SCOPE_ALL) showCopyItemsDialog();
+            });
+            refresh.run();
+            refreshers.add(refresh);
+            return row;
+        }
+
+        private void showCopyItemsDialog() {
+            TextCopy.Item[] items = TextCopy.ITEMS;
+            String[] labels = new String[items.length];
+            boolean[] checked = new boolean[items.length];
+            for (int i = 0; i < items.length; i++) {
+                labels[i] = items[i].screen + " · " + items[i].label;
+                checked[i] = TextCopy.isItemOn(items[i]);
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("길게 눌러 보기·복사 항목")
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton("저장", (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = TextCopy.setItemsOn(checked);
+                            Utils.logInfo("Copy text items saved, " + TextCopy.countItemsOn() + " on"
+                                    + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save copy text items", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
+        }
+
+        private void showCopyScopeDialog() {
+            int[] values = {TextCopy.SCOPE_TARGETED, TextCopy.SCOPE_ALL};
+            String[] labels = new String[values.length];
+            int current = TextCopy.getScope();
+            int checkedItem = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = TextCopy.describeScope(values[i]) + (i == 0 ? " (기본)" : "");
+                if (values[i] == current) checkedItem = i;
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("길게 눌러 보기·복사 대상")
+                    .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = TextCopy.setScope(values[which]);
+                            Utils.logInfo("Copy text scope = " + values[which] + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save copy text scope", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
+        }
+
         private String readoutSummary(int value) {
             switch (value) {
                 case SeekButtons.READOUT_OFF:
@@ -1107,8 +1501,9 @@ final class PatchSettingsScreen {
         private void openUrl(String url) {
             try {
                 Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
-                intent.addCategory(Intent.CATEGORY_BROWSABLE);
+                intent.setPackage(activity.getPackageName());
                 activity.startActivity(intent);
+                Utils.logDebug("Patch settings: opened " + url);
             } catch (Throwable ex) {
                 Utils.logException("Failed to open " + url, ex);
             }

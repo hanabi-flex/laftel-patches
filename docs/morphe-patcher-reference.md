@@ -88,7 +88,7 @@ import app.morphe.patcher.patch.patch
 @Suppress("unused")
 val exampleFeaturePatch = patch(
     name = "Example feature",                     // sentence case, 동작 이름
-    description = "Logs the example event instead of sending it.",  // 3인칭 현재형, 마침표
+    description = "예시 이벤트를 보내지 않고 로그로만 남깁니다.",  // 한국어 현재형 문장 (AGENTS.md §5.1)
     default = false,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
@@ -276,9 +276,9 @@ val exampleLoggingPatch = patch(name = "Example logging", default = false) {
     val logLevel by intOption(
         key = "logLevel",
         default = 1,
-        values = mapOf("Off" to 0, "Info" to 1, "Debug" to 2),
-        title = "Log level",
-        description = "Verbosity of the LaftelPatches logcat tag.",
+        values = mapOf("끔" to 0, "정보" to 1, "디버그" to 2),
+        title = "로그 수준",
+        description = "LaftelPatches logcat 태그의 로그 수준입니다.",
         required = true,
         validator = { it != null && it in 0..2 },
     )

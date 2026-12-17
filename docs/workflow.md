@@ -98,7 +98,7 @@ git add --chmod=+x gradlew            # Linux CI 실행 권한 (확인: git ls-f
 
 - `gradlew`는 LF 를 유지합니다 (`.gitattributes`: `/gradlew text eol=lf`, `*.bat eol=crlf`). Windows 에서는 항상 `.\gradlew.bat`을 씁니다.
 - `apks/`, `work/`, `tools/*`(README/lock 제외), `*.keystore`, `*.p12`가 든 `work/emu/`, `local.properties`, `morphe-signing.key`, `.kotlin/`, `.claude/settings.local.json`, `.claude/sessions/`는 커밋하지 않습니다. 모두 `.gitignore`에 들어 있습니다.
-- GitHub Actions는 저장소 설정에서 꺼 두었습니다. 릴리스를 시작할 때 사용자가 Settings → Actions에서 켭니다. 템플릿의 "Allow GitHub Actions to create and approve pull requests" 설정도 그때 함께 합니다 ([template-README](reference/template-README.md)).
+- GitHub Actions는 2026-12-16에 켰습니다. 그 전의 첫 사전 릴리스 `v1.0.0-dev.1`은 수동으로 만들었습니다. 템플릿의 "Allow GitHub Actions to create and approve pull requests" 설정은 `Open a PR to main` 워크플로에 필요합니다 ([template-README](reference/template-README.md)).
 
 ### 1.4 기기 준비
 

@@ -56,9 +56,9 @@ private const val LIBRARY_TAB_SETTING = "library_tab"
 @Suppress("unused")
 val libraryTabPatch = patch(
     name = "Library tab",
-    description = "Turns the Loop tab into a separate library (보관함) tab that opens the watch history. " +
-        "Works together with Hide Loop. Can be turned off in Patch settings. " +
-        "Also disables CodePush over-the-air updates so the edited bundle stays in use.",
+    description = "루프 탭 자리에 시청 기록을 여는 별도의 보관함 탭을 둡니다. " +
+        "이 패치를 적용하면 Hide Loop 패치도 함께 적용됩니다. 패치 설정에서 끌 수 있습니다. " +
+        "패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
     // Off by default: changes the bottom tabs and needs Hide Loop.
     default = false,
 ) {

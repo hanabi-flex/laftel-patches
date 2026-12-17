@@ -8,6 +8,8 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.laftel.extension.text.TextCopy;
+
 /**
  * Remembers the resumed Activity so extension UI can be shown without an Activity reference
  * from the caller. Registered once from {@link Utils#setContext}.
@@ -35,6 +37,8 @@ public final class ActivityTracker {
             public void onActivityResumed(Activity activity) {
                 resumed = new WeakReference<>(activity);
                 dispatchFirstResume(activity);
+                // Does nothing unless the Copy text patch was applied (and never throws).
+                TextCopy.onActivityResumed(activity);
             }
 
             @Override
