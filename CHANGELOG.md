@@ -1,3 +1,9 @@
+## [1.0.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-17)
+
+### ✨ 새 기능
+
+* **Laftel - Copy text:** 작품명·에피소드 제목·댓글을 길게 눌러 전체 보기·복사 ([b6302e8](https://github.com/hanabi-flex/laftel-patches/commit/b6302e8d39bed17d8ef4744e6dc82813a208c05d))
+
 ## [1.0.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-16)
 
 ### ✨ 새 기능
