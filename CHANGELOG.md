@@ -1,3 +1,9 @@
+## [1.0.0-dev.7](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.6...v1.0.0-dev.7) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Copy text:** 작품 정보·에피소드 줄거리·신작톡 글을 대상에 추가하고 항목 선택 설정 추가 ([55351d1](https://github.com/hanabi-flex/laftel-patches/commit/55351d100ce56f14f24996a24faf2fec7556576e))
+
 ## [1.0.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-17)
 
 ### ✨ New Features
