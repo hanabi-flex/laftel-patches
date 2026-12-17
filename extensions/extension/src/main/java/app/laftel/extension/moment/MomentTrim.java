@@ -36,11 +36,13 @@ import java.util.regex.Pattern;
 
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.settings.PatchSettings;
+import app.laftel.extension.shared.SwitchDrawable;
 import app.laftel.extension.shared.Utils;
 
 /**
  * Buttons in the moment editor ("모먼트 만들기") that move the clip's start or end by one second,
- * and a switch that pauses the timeline's edge auto-scroll while a handle is dragged.
+ * and switches: one pauses the timeline's edge auto-scroll while a handle is dragged, one plays the
+ * preview from shortly before the end after an end step (with the seconds, 1 to 5).
  *
  * The editor keeps start and end only in JS (Reanimated shared values of
  * {@code MomentTimelineProvider}); nothing native can set them. So a button drags the app's own
@@ -54,8 +56,8 @@ import app.laftel.extension.shared.Utils;
  *
  * Frame steps are not offered: the app rounds start and end to whole seconds when it saves.
  *
- * After an end step, the preview plays from {@value #END_PREVIEW_LEAD_SEC} s before the new end
- * (switch in the editor, saved). The preview's source has no clip range, so its seek takes
+ * After an end step, the preview plays from 1 to 5 s (default {@value #END_PREVIEW_LEAD_DEFAULT_SEC})
+ * before the new end (switch and seconds in the editor, both saved). The preview's source has no clip range, so its seek takes
  * episode milliseconds; the editor loops back to the start by itself when playback reaches the end.
  * The seek must not overlap JS's own seek of the drag: the editor's seek queue accepts a settle
  * event only for the seek it asked for (within 0.25 s), and the clip view sends one event for the
@@ -79,9 +81,12 @@ public final class MomentTrim {
 
     private static final String PREF = "moment.trim_buttons";
     private static final String PREF_END_PREVIEW = "moment.end_preview";
+    private static final String PREF_END_PREVIEW_LEAD = "moment.end_preview_lead";
 
-    /** After the end moves, the preview plays from this many seconds before the new end. */
-    private static final int END_PREVIEW_LEAD_SEC = 5;
+    /** After the end moves, the preview plays from this many seconds before the new end (editor setting). */
+    private static final int END_PREVIEW_LEAD_DEFAULT_SEC = 5;
+    private static final int END_PREVIEW_LEAD_MIN_SEC = 1;
+    private static final int END_PREVIEW_LEAD_MAX_SEC = 5;
     /** Waiting for JS's seek of the drag to settle: given up after this long since the drag. */
     private static final long END_PREVIEW_TIMEOUT_MS = 4000;
     private static final long END_PREVIEW_TICK_MS = 100;
@@ -164,6 +169,25 @@ public final class MomentTrim {
         if (prefs == null) return false;
         if (!prefs.edit().putBoolean(PREF_END_PREVIEW, on).commit()) {
             prefs.edit().putBoolean(PREF_END_PREVIEW, !on).apply();
+            return false;
+        }
+        return true;
+    }
+
+    /** Seconds before the new end the preview plays from, {@value #END_PREVIEW_LEAD_MIN_SEC} to {@value #END_PREVIEW_LEAD_MAX_SEC}. */
+    public static int endPreviewLeadSec() {
+        SharedPreferences prefs = PatchSettings.prefs();
+        int value = prefs == null ? END_PREVIEW_LEAD_DEFAULT_SEC
+                : prefs.getInt(PREF_END_PREVIEW_LEAD, END_PREVIEW_LEAD_DEFAULT_SEC);
+        return Math.max(END_PREVIEW_LEAD_MIN_SEC, Math.min(END_PREVIEW_LEAD_MAX_SEC, value));
+    }
+
+    private static boolean setEndPreviewLeadSec(int seconds) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        int previous = endPreviewLeadSec();
+        if (!prefs.edit().putInt(PREF_END_PREVIEW_LEAD, seconds).commit()) {
+            prefs.edit().putInt(PREF_END_PREVIEW_LEAD, previous).apply();
             return false;
         }
         return true;
@@ -316,8 +340,15 @@ public final class MomentTrim {
         /** The trim buttons row (Moment trim buttons patch). */
         private final LinearLayout trimRow;
         private final TextView edgeSwitch;
+        private final SwitchDrawable edgeTrack;
+        /** The end preview row: its switch, then the seconds with - and + buttons. */
+        private final LinearLayout endPreviewRow;
         /** After the end moves, play the preview from just before the new end. */
         private final TextView endPreviewSwitch;
+        private final SwitchDrawable endPreviewTrack;
+        private final TextView leadLess;
+        private final TextView leadText;
+        private final TextView leadMore;
         /** The episode's playback bookmarks (Playback bookmarks patch), display only. */
         private final TextView bookmarkRow;
         private final float density;
@@ -347,8 +378,10 @@ public final class MomentTrim {
         private long endStepDoneAt;
         private int endStartSec;
         private int endEndSec;
-        /** Pills left out because the panel does not fit below the track: 0 none, 1 end preview, 2 both. */
+        /** Switch rows left out because the panel does not fit the window: 0 none, 1 end preview, 2 both. */
         private int compact;
+        /** The seconds and their buttons left out of the end preview row: too wide for the window. */
+        private boolean leadOmitted;
 
         /** A synthetic touch of a step is being dispatched. */
         private boolean dispatching;
@@ -400,7 +433,9 @@ public final class MomentTrim {
             // squeezed to the switch's width and the end buttons got 0 px: trim-1 D1.)
             panel.addView(row, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            edgeSwitch = pill(context, "");
+            edgeSwitch = pill(context, "가장자리 자동 스크롤");
+            edgeTrack = switchTrack(edgeSwitch);
+            SwitchDrawable.announceAsSwitch(edgeSwitch, () -> !edgeScrollPaused);
             edgeSwitch.setOnClickListener(v -> {
                 try {
                     edgeScrollPaused = !edgeScrollPaused;
@@ -416,7 +451,12 @@ public final class MomentTrim {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             switchParams.topMargin = dp(6);
             panel.addView(edgeSwitch, switchParams);
-            endPreviewSwitch = pill(context, "");
+            endPreviewRow = new LinearLayout(context);
+            endPreviewRow.setOrientation(LinearLayout.HORIZONTAL);
+            endPreviewRow.setGravity(Gravity.CENTER_VERTICAL);
+            endPreviewSwitch = pill(context, "끝 이동 후 재생");
+            endPreviewTrack = switchTrack(endPreviewSwitch);
+            SwitchDrawable.announceAsSwitch(endPreviewSwitch, MomentTrim::isEndPreviewOn);
             endPreviewSwitch.setOnClickListener(v -> {
                 try {
                     boolean on = !isEndPreviewOn();
@@ -428,10 +468,18 @@ public final class MomentTrim {
                 }
                 refreshSwitch();
             });
+            endPreviewRow.addView(endPreviewSwitch);
+            leadLess = leadButton(context, "−", -1);
+            endPreviewRow.addView(leadLess);
+            leadText = label(context, "");
+            leadText.setPadding(dp(2), 0, dp(8), 0);
+            endPreviewRow.addView(leadText);
+            leadMore = leadButton(context, "+", 1);
+            endPreviewRow.addView(leadMore);
             LinearLayout.LayoutParams endPreviewParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             endPreviewParams.topMargin = dp(6);
-            panel.addView(endPreviewSwitch, endPreviewParams);
+            panel.addView(endPreviewRow, endPreviewParams);
             refreshSwitch();
             bookmarkRow = new TextView(context);
             bookmarkRow.setTextColor(0xFFFFFFFF);
@@ -471,12 +519,28 @@ public final class MomentTrim {
         }
 
         private void refreshSwitch() {
-            edgeSwitch.setText(edgeScrollPaused ? "가장자리 자동 스크롤: 끔" : "가장자리 자동 스크롤: 켬");
-            edgeSwitch.setContentDescription(edgeSwitch.getText());
-            endPreviewSwitch.setText(isEndPreviewOn()
-                    ? "끝 이동 후 " + END_PREVIEW_LEAD_SEC + "초 전부터 재생: 켬"
-                    : "끝 이동 후 " + END_PREVIEW_LEAD_SEC + "초 전부터 재생: 끔");
-            endPreviewSwitch.setContentDescription(endPreviewSwitch.getText());
+            boolean edgeOn = !edgeScrollPaused;
+            edgeTrack.setOn(edgeOn);
+            edgeSwitch.setTextColor(edgeOn ? 0xFFFFFFFF : 0xB3FFFFFF);
+            // (The state is announced with the switch role: announceAsSwitch.)
+            edgeSwitch.setContentDescription("가장자리 자동 스크롤");
+            boolean endOn = isEndPreviewOn();
+            int lead = endPreviewLeadSec();
+            endPreviewTrack.setOn(endOn);
+            endPreviewSwitch.setTextColor(endOn ? 0xFFFFFFFF : 0xB3FFFFFF);
+            endPreviewSwitch.setContentDescription("끝 이동 후 " + lead + "초 전부터 재생");
+            String text = lead + "초 전부터";
+            if (!text.contentEquals(leadText.getText())) leadText.setText(text);
+            leadText.setContentDescription("끝 " + lead + "초 전부터 재생");
+            // Still adjustable while the switch is off, only dimmed.
+            leadText.setAlpha(endOn ? 1f : 0.6f);
+            setLeadButton(leadLess, lead > END_PREVIEW_LEAD_MIN_SEC, endOn);
+            setLeadButton(leadMore, lead < END_PREVIEW_LEAD_MAX_SEC, endOn);
+        }
+
+        private static void setLeadButton(TextView button, boolean enabled, boolean on) {
+            button.setEnabled(enabled);
+            button.setAlpha(!enabled ? 0.35f : on ? 1f : 0.6f);
         }
 
         @Override
@@ -569,13 +633,34 @@ public final class MomentTrim {
             int edgeVisibility = trim && compact < 2 ? View.VISIBLE : View.GONE;
             int endVisibility = trim && compact < 1 ? View.VISIBLE : View.GONE;
             if (edgeSwitch.getVisibility() != edgeVisibility) edgeSwitch.setVisibility(edgeVisibility);
-            if (endPreviewSwitch.getVisibility() != endVisibility) endPreviewSwitch.setVisibility(endVisibility);
+            if (endPreviewRow.getVisibility() != endVisibility) endPreviewRow.setVisibility(endVisibility);
+            int leadVisibility = leadOmitted ? View.GONE : View.VISIBLE;
+            for (View view : new View[]{leadLess, leadText, leadMore}) {
+                if (view.getVisibility() != leadVisibility) view.setVisibility(leadVisibility);
+            }
         }
 
-        /** Height of a pill row in the panel, top margin included, whether it is shown or not. */
+        /** Height of a switch row in the panel, top margin included, whether it is shown or not. */
         private int pillHeight(View pill, int spec) {
             pill.measure(spec, spec);
             return pill.getMeasuredHeight() + ((ViewGroup.MarginLayoutParams) pill.getLayoutParams()).topMargin;
+        }
+
+        /** Width of a view (measured), margins included. */
+        private static int pillWidth(View pill) {
+            ViewGroup.MarginLayoutParams params = (ViewGroup.MarginLayoutParams) pill.getLayoutParams();
+            return pill.getMeasuredWidth() + params.leftMargin + params.rightMargin;
+        }
+
+        /** Width of a row with all its children shown (a GONE child is not measured by its row). */
+        private static int fullRowWidth(ViewGroup row, int spec) {
+            int width = row.getPaddingLeft() + row.getPaddingRight();
+            for (int i = 0; i < row.getChildCount(); i++) {
+                View child = row.getChildAt(i);
+                child.measure(spec, spec);
+                width += pillWidth(child);
+            }
+            return width;
         }
 
         private void hidden(String reason) {
@@ -623,7 +708,6 @@ public final class MomentTrim {
             int trackLeft = parent.getWidth() >= root.getWidth() * 0.7f ? p[0] : 0;
             int trackRight = parent.getWidth() >= root.getWidth() * 0.7f ? p[0] + parent.getWidth() : root.getWidth();
             editor.track = new int[]{trackLeft, s[1], trackRight, s[1] + start.getHeight()};
-            hidReason = null;
             return editor;
         }
 
@@ -680,30 +764,46 @@ public final class MomentTrim {
             panel.measure(spec, spec);
             int top = editor.track[3] + dp(12);
             if (trimRow.getVisibility() == View.VISIBLE) {
-                // Leave out the switches, the end preview one first, rather than hide the buttons;
-                // take them back when they fit again (short or split-screen windows).
+                // Leave out the switches, the end preview row first, rather than hide the buttons;
+                // take them back when they fit again (short, narrow or split-screen windows).
                 int edge = pillHeight(edgeSwitch, spec);
-                int end = pillHeight(endPreviewSwitch, spec);
+                int end = pillHeight(endPreviewRow, spec);
                 int base = panel.getMeasuredHeight()
                         - (edgeSwitch.getVisibility() == View.VISIBLE ? edge : 0)
-                        - (endPreviewSwitch.getVisibility() == View.VISIBLE ? end : 0);
+                        - (endPreviewRow.getVisibility() == View.VISIBLE ? end : 0);
                 int room = root.getHeight() - top;
-                int level = base + edge + end <= room ? 0 : base + edge <= room ? 1 : 2;
-                if (level != compact) {
+                // Narrow windows: the seconds go first, then the switches (side margins as the bookmark line).
+                int wide = root.getWidth() - dp(32);
+                boolean edgeFits = pillWidth(edgeSwitch) <= wide;
+                int rowWidth = fullRowWidth(endPreviewRow, spec);
+                endPreviewSwitch.measure(spec, spec);
+                boolean endFits = edgeFits && pillWidth(endPreviewSwitch) <= wide;
+                boolean omitLead = rowWidth > wide;
+                int level = endFits && base + edge + end <= room ? 0 : edgeFits && base + edge <= room ? 1 : 2;
+                if (level != compact || omitLead != leadOmitted) {
                     compact = level;
+                    leadOmitted = omitLead;
                     showPills(true);
-                    Utils.logDebug("Moment trim: switches left out " + level);
+                    Utils.logDebug("Moment trim: switches left out " + level + (omitLead ? ", seconds left out" : ""));
                 }
                 panel.measure(spec, spec);
             }
             int width = panel.getMeasuredWidth();
             int height = panel.getMeasuredHeight();
             int left = (root.getWidth() - width) / 2;
-            if (top + height > root.getHeight() || width > root.getWidth()) {
+            if (width > root.getWidth()) {
+                // The button row itself is wider than the window (very large text on a narrow screen).
+                hidden("buttons wider than the window");
+                hide();
+                return;
+            }
+            if (top + height > root.getHeight()) {
                 hidden("no room below the track");
                 hide();
                 return;
             }
+            // Shown: a later reason to hide is logged again (each reason once while it lasts).
+            hidReason = null;
             panel.setTranslationX(left - layerAt[0]);
             panel.setTranslationY(top - layerAt[1]);
             if (app.laftel.extension.player.PlayerOverlay.needsFront(content, layer)) layer.bringToFront();
@@ -987,7 +1087,7 @@ public final class MomentTrim {
                 String how = endSettled ? "settled" : "quiet";
                 long since = now - endDragAt;
                 disarmEnd(null);
-                int sec = Math.max(editor.startSec, editor.endSec - END_PREVIEW_LEAD_SEC);
+                int sec = Math.max(editor.startSec, editor.endSec - endPreviewLeadSec());
                 access.patch_seekToMs(sec * 1000.0);
                 Utils.logDebug("Moment trim: end preview from " + sec + " s (end " + editor.endSec + " s, "
                         + how + ", " + since + " ms)");
@@ -1143,6 +1243,35 @@ public final class MomentTrim {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             params.rightMargin = dp(6);
             view.setLayoutParams(params);
+            return view;
+        }
+
+        /** A small switch drawn right of the pill's label. */
+        private SwitchDrawable switchTrack(TextView pill) {
+            SwitchDrawable track = new SwitchDrawable(density);
+            // Absolute (right), not relative: see HoldSwitch (menu-3).
+            pill.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
+            pill.setCompoundDrawablePadding(dp(8));
+            return track;
+        }
+
+        /** - or + of the end preview seconds. */
+        private TextView leadButton(Context context, String text, int delta) {
+            TextView view = pill(context, text);
+            view.setMinWidth(dp(40));
+            view.setPadding(dp(8), 0, dp(8), 0);
+            view.setContentDescription(delta < 0 ? "미리보기 시작을 끝에 1초 가깝게" : "미리보기 시작을 끝에서 1초 멀게");
+            view.setOnClickListener(v -> {
+                try {
+                    int lead = endPreviewLeadSec() + delta;
+                    if (lead < END_PREVIEW_LEAD_MIN_SEC || lead > END_PREVIEW_LEAD_MAX_SEC) return;
+                    if (!setEndPreviewLeadSec(lead)) toast("설정을 저장하지 못했어요.");
+                    Utils.logInfo("Moment trim: end preview lead " + endPreviewLeadSec() + " s");
+                } catch (Throwable ex) {
+                    Utils.logException("Moment trim: end preview lead failure", ex);
+                }
+                refreshSwitch();
+            });
             return view;
         }
 
