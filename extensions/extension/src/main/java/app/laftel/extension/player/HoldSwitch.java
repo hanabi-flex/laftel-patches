@@ -89,11 +89,19 @@ final class HoldSwitch {
         private final int height;
         private final float inset;
         private boolean on;
+        private int offTrack = OFF_TRACK;
 
         SwitchDrawable(float density) {
             width = Math.round(30 * density);
             height = Math.round(18 * density);
             inset = 2.5f * density;
+        }
+
+        /** Track color when off (default: light, for the video). */
+        void setOffColor(int color) {
+            if (offTrack == color) return;
+            offTrack = color;
+            invalidateSelf();
         }
 
         void setOn(boolean value) {
@@ -107,7 +115,7 @@ final class HoldSwitch {
             android.graphics.Rect bounds = getBounds();
             rect.set(bounds);
             float radius = rect.height() / 2f;
-            paint.setColor(on ? ON_TRACK : OFF_TRACK);
+            paint.setColor(on ? ON_TRACK : offTrack);
             canvas.drawRoundRect(rect, radius, radius, paint);
             float thumb = radius - inset;
             float cx = on ? rect.right - radius : rect.left + radius;
