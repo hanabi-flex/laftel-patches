@@ -9,6 +9,14 @@
 
 ## 📥 사용법
 
+아래 버튼을 누르거나, Morphe Manager에 이 저장소 주소(https://github.com/hanabi-flex/laftel-patches)를 직접 추가합니다.
+
+<a href="https://morphe.software/add-source?github=hanabi-flex/laftel-patches">
+  <img src=".github/assets/add-to-morphe.svg" alt="Add to Morphe" height="48">
+</a>
+
+패치 번들을 직접 내려받아 적용하려면:
+
 1. [Releases](https://github.com/hanabi-flex/laftel-patches/releases)에서 `patches-<version>.mpp`를 내려받습니다.
 2. [Morphe Desktop](https://github.com/MorpheApp/morphe-desktop)이나 Morphe Manager에 패치 번들로 추가합니다.
 3. 라프텔 **3.124.0** APK(또는 `.apks` 분할 번들)를 고르고, 원하는 패치를 켜서 적용합니다. 모든 패치는 기본으로 꺼져 있습니다.
