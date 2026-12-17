@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-16T16:42:58",
-  "description": "## [1.0.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-16)\n\n### ✨ 새 기능\n\n* **Laftel - Playback bookmarks:** 백업을 가져오기 / 내보내기 팝업으로 변경 ([fa4e1c8](https://github.com/hanabi-flex/laftel-patches/commit/fa4e1c81c5f17452d411c58c7ff02be8f52cf08f))\n\n### 🐛 버그 수정\n\n* **Laftel - Playback bookmarks:** 실시간 방송에서 북마크 버튼 숨김 ([7cfaff7](https://github.com/hanabi-flex/laftel-patches/commit/7cfaff7241b2b1c5fdea33600b978d69091bef01))",
-  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.0.0-dev.5/patches-1.0.0-dev.5.mpp",
+  "created_at": "2026-12-17T01:21:30",
+  "description": "## [1.0.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-17)\n\n### ✨ 새 기능\n\n* **Laftel - Copy text:** 작품명·에피소드 제목·댓글을 길게 눌러 전체 보기·복사 ([b6302e8](https://github.com/hanabi-flex/laftel-patches/commit/b6302e8d39bed17d8ef4744e6dc82813a208c05d))",
+  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.0.0-dev.6/patches-1.0.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.0.0-dev.5"
+  "version": "1.0.0-dev.6"
 }
