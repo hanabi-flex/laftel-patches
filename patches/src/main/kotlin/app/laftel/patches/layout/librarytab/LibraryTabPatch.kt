@@ -47,6 +47,32 @@ private val LIBRARY_TAB_PATTERNS: Map<String, Set<Pair<String, String>>> = mapOf
         // Tab item @0x948dec: Loop badge when route.name === "ShortsStack" -> compare with "inbox".
         "90 06 1B 72 94 05 D6 40 01 00 00 07 06" to
             "90 06 10 49 94 05 D6 40 01 00 00 07 06",
+        // TabItem label style factory @198..@330 (abs 0x80d04b, styles.text, shape 7929): at some
+        // densities (smallest width 432dp) the focused "보관함" label wraps to "보관" once its
+        // color changes, because the Text box is only as wide as the measured text. Look MQ up
+        // once instead of four times and use the freed bytes to add
+        // alignSelf {TABLET: "auto", DEFAULT: "stretch"} (full tab width on phones; the tablet
+        // row layout keeps its content-width Text) and textAlign "center" (all layouts; it only
+        // matters on tablets if a label wraps). Same fontSize/fontWeight as before.
+        "02 03 F9 1E 00 00 B1 BC 01 00 04 06 5E 09 07 06 6E 09 08 01 09 44 09 09 02 16 44 09 09 03 2A " +
+            "8B 00 0E 5C 06 00 09 01 5E 09 07 06 6E 09 08 01 09 44 09 09 02 16 44 09 09 04 04 8B 00 0A " +
+            "5C 06 00 09 01 52 03 06 00 04 06 5E 09 07 06 6E 09 08 01 09 44 09 09 02 16 44 0A 09 03 2A " +
+            "90 09 47 94 5C 06 09 0A 01 5E 07 07 06 6E 07 08 01 07 44 07 07 02 16 44 08 07 04 04 90 07 " +
+            "F6 62 5C 06 07 08 01 52 03 06 01" to
+            // NewObjectWithBufferLong r3, 7929, 113841; r9 = require(deps[6]).MQ;
+            // r11 = MQ.TABLET; r12 = MQ.DEFAULT
+            "02 03 F9 1E 00 00 B1 BC 01 00 5E 09 07 06 6E 09 08 01 09 44 09 09 02 16 " +
+                "44 0B 09 03 2A 44 0C 09 04 04 " +
+                // fontSize {TABLET: 14, DEFAULT: 10} -> slot 0
+                "04 06 8B 00 0E 5C 06 00 0B 01 8B 00 0A 5C 06 00 0C 01 52 03 06 00 " +
+                // fontWeight {TABLET: "bold" i37959, DEFAULT: "normal" i25334} -> slot 1
+                "04 06 90 09 47 94 5C 06 09 0B 01 90 09 F6 62 5C 06 09 0C 01 52 03 06 01 " +
+                // alignSelf ("alignSelf" i38759) = {TABLET: "auto" i25431, DEFAULT: "stretch" i36342}
+                "04 06 90 09 57 63 5C 06 09 0B 01 90 09 F6 8D 5C 06 09 0C 01 90 0A 67 97 5C 03 06 0A 01 " +
+                // textAlign ("textAlign" i42927) = "center" (i25410)
+                "90 09 42 63 90 0A AF A7 5C 03 09 0A 01 " +
+                // padding: Mov r9, r9 x2; LoadConstUndefined r9 x2
+                "10 09 09 10 09 09 93 09 93 09",
     ),
 )
 

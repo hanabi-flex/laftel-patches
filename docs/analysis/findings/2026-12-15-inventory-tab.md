@@ -43,6 +43,7 @@
 | L3 | BottomTabBar 필터 (2032881), abs 0xa1e885 | `LoadConstString r0, "ShortsStack"` → `"inbox"` | `route.name !== ... \|\| isAllowed`가 항상 참. Hide Loop이 켜져 있어도 탭이 보임 |
 | L4 | `ShortsThemedTabBar` (1368200), abs 0x7ed30f | `LoadConstString r11, "ShortsStack"` → `"inbox"` | 포커스된 탭이 루프일 때의 검은 탭바가 적용되지 않음 |
 | L5 | 탭 아이템 배지 분기 (1768036), abs 0x948dec | `LoadConstString r6, "ShortsStack"` → `"inbox"` | 루프 배지가 뜨지 않음 |
+| L6 | TabItem 스타일 팩토리 `styles.text` (1398577, raw `[@ 198]..[@ 330]`), abs 0x80d04b | MQ를 네 번 읽던 코드를 한 번으로 줄이고 `alignSelf {TABLET: auto, DEFAULT: stretch}`, `textAlign: center` 추가 (2026-12-17) | 휴대폰에서 라벨이 탭 전체 폭을 쓰고 가운데 정렬됨. 최소 폭 432dp에서 "보관"으로 잘리던 문제 수정 ([2026-12-17-library-tab-label-clip.md](2026-12-17-library-tab-label-clip.md)) |
 
 - **모듈 4364 = MyHistoryScreen** (근거):
   - `CreateClosure NCFunction<MyHistoryScreen>`(pretty 545931)는 함수 #4371 안에 있습니다.

@@ -48,6 +48,7 @@ import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.player.BookmarkBackup;
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.PlaybackSpeeds;
+import app.laftel.extension.player.BottomButtons;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
 import app.laftel.extension.moment.MomentTrim;
@@ -434,7 +435,7 @@ final class PatchSettingsScreen {
 
             // Buttons on the video player. They apply right away, without a restart.
             if (SeekButtons.isAvailable() || SpeedBoost.isAvailable() || MenuButtons.isAvailable()
-                    || SubtitleButton.isAvailable()) {
+                    || SubtitleButton.isAvailable() || BottomButtons.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
                 if (SeekButtons.isAvailable()) {
                     player.addView(instantSwitchRow("초·프레임 이동 버튼",
@@ -475,6 +476,13 @@ final class PatchSettingsScreen {
                                     + "직전에 켜져 있던 자막을 골라 줍니다(라프텔 설정이라 다른 에피소드에도 적용됩니다). "
                                     + "라프텔의 메뉴를 대신 눌러 주는 방식이라 메뉴가 잠깐 보일 수 있습니다.",
                             SubtitleButton.isOn(), SubtitleButton::setOn));
+                }
+                if (BottomButtons.isAvailable()) {
+                    player.addView(note("가로 전체 화면 컨트롤 아래쪽의 라프텔 버튼을 아이콘만 보이게 하거나 숨깁니다. "
+                            + "버튼 자리는 그대로라 숨긴 버튼 자리는 비어 있고, 아이콘만 보이는 버튼은 아이콘 주변을 눌러도 동작합니다."));
+                    player.addView(bottomButtonRow(BottomButtons.EPISODE));
+                    player.addView(bottomButtonRow(BottomButtons.NEXT));
+                    player.addView(bottomButtonRow(BottomButtons.MOMENT));
                 }
             }
 
@@ -1274,6 +1282,63 @@ final class PatchSettingsScreen {
                             Utils.logInfo("Copy text scope = " + values[which] + (saved ? "" : " (not saved)"));
                         } catch (Throwable ex) {
                             Utils.logException("Failed to save copy text scope", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                        d.dismiss();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
+        }
+
+        /** "에피소드 버튼" etc.: show, icon only or hide one bottom row button of the landscape player. */
+        private View bottomButtonRow(int button) {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            String title = "'" + BottomButtons.LABELS[button] + "' 버튼";
+            row.addView(text(title, 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            TextView value = text("", 15, palette.textTertiary, regular);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(16);
+            row.addView(value, valueParams);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> value.setText(BottomButtons.describeMode(BottomButtons.getMode(button)));
+            refresh.run();
+            refreshers.add(refresh);
+            row.setOnClickListener(v -> showBottomButtonDialog(button, title));
+            return row;
+        }
+
+        private void showBottomButtonDialog(int button, String title) {
+            int[] values = {BottomButtons.ICON, BottomButtons.SHOW, BottomButtons.HIDE};
+            String[] labels = new String[values.length];
+            int current = BottomButtons.getMode(button);
+            int checkedItem = 0;
+            for (int i = 0; i < values.length; i++) {
+                labels[i] = BottomButtons.describeMode(values[i]) + (i == 0 ? " (기본)" : "");
+                if (values[i] == current) checkedItem = i;
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle(title)
+                    .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = BottomButtons.setMode(button, values[which]);
+                            Utils.logInfo("Bottom button " + button + " = " + values[which] + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save bottom button mode", ex);
                         }
                         if (!saved) showSaveFailed();
                         refreshAll();
