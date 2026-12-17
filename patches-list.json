@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.0.1-dev.1",
+  "version": "1.1.0-dev.1",
   "patches": [
     {
       "name": "Copy text",
@@ -208,6 +208,35 @@
     {
       "name": "Playback speeds",
       "description": "패치 설정에서 플레이어 재생 속도 메뉴에 넣을 배속을 0.25배속부터 3배속 사이에서 고를 수 있게 합니다. 재생 속도를 바꿀 수 없는 에피소드에는 적용되지 않습니다. 패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "default": false,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "laftel.net.laftel",
+          "name": "라프텔",
+          "description": null,
+          "apkFileType": "APKS",
+          "appIconColor": "#816BFF",
+          "signatures": [
+            "8cdf46afefacca09429e6700538fdec1268bd717b4a3fdf37b7b3046eac08990"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.124.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Player bottom buttons",
+      "description": "가로 전체 화면 플레이어 아래쪽의 에피소드, 다음 화, 모먼트 버튼을 라벨 없이 아이콘만 보이게 하거나 숨깁니다. 버튼마다 패치 설정에서 표시, 아이콘만, 숨기기 중에 고르며 기본값은 아이콘만입니다. 바꾸면 바로 적용됩니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": false,
       "category": null,
       "compatiblePackages": [

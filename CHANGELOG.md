@@ -1,3 +1,9 @@
+## [1.1.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.1-dev.1...v1.1.0-dev.1) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Player bottom buttons:** 가로 전체 화면 플레이어 아래 버튼을 아이콘만 보이게 하거나 숨기는 옵션 추가 ([f7ec808](https://github.com/hanabi-flex/laftel-patches/commit/f7ec808a497b2b208813e9ed953203ecd4c4dacf))
+
 ## [1.0.1-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0...v1.0.1-dev.1) (2026-12-17)
 
 ### 🐛 Bug Fixes
