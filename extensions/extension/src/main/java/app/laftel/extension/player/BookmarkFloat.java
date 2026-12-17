@@ -30,7 +30,7 @@ import app.laftel.extension.shared.Utils;
 
 /**
  * The floating bookmark button (Playback bookmarks patch): over the episode player, full screen or
- * on the portrait page, whenever it is switched on. It can be dragged anywhere within the player;
+ * on the player page (phone portrait page or tablet side-by-side page), whenever it is switched on. It can be dragged anywhere within the player;
  * the place is kept per orientation, relative to the player. A tap adds the playback position
  * (whole seconds) to the episode's bookmarks; a long press removes the bookmark added last.
  *
@@ -212,7 +212,7 @@ final class BookmarkFloat {
                 if (found == null || Bookmarks.episodeOf(found) == null
                         || ((PlayerAccess) found).patch_getDurationMs() <= 0
                         || AppMenu.isDrawerOpen(root) || MomentTrim.hasEditorPreview(root)
-                        || (!isLandscape() && isPageCovered(found))) {
+                        || (!isFullScreen(found) && isPageCovered(found))) {
                     hide();
                     return;
                 }
@@ -241,13 +241,23 @@ final class BookmarkFloat {
             if (layer.getVisibility() != View.GONE) layer.setVisibility(View.GONE);
         }
 
-        private boolean isLandscape() {
-            return root.getWidth() > root.getHeight();
+        /** Whether p fills the window (full screen), not the player page's player. */
+        private boolean isFullScreen(View p) {
+            return PlayerOverlay.Host.findFullScreenPlayer(root) == p;
+        }
+
+        /**
+         * The saved place's key: full screen ("land"), the phone page ("port") or the tablet
+         * side-by-side page ("side", a landscape window with a smaller player).
+         */
+        private String placeKey(View p) {
+            if (isFullScreen(p)) return "land";
+            return root.getWidth() > root.getHeight() ? "side" : "port";
         }
 
         /** At the saved place (fractions of the room the player leaves for the button). */
         private void place(View p) {
-            String key = isLandscape() ? "land" : "port";
+            String key = placeKey(p);
             SharedPreferences prefs = PatchSettings.prefs();
             float fx = prefs == null ? DEFAULT_X : prefs.getFloat(PREF_X + key, DEFAULT_X);
             float fy = prefs == null ? DEFAULT_Y : prefs.getFloat(PREF_Y + key, DEFAULT_Y);
@@ -280,7 +290,7 @@ final class BookmarkFloat {
             int[] room = room(p);
             float fx = room[2] > room[0] ? (button.getTranslationX() - room[0]) / (room[2] - room[0]) : 0f;
             float fy = room[3] > room[1] ? (button.getTranslationY() - room[1]) / (room[3] - room[1]) : 0f;
-            String key = isLandscape() ? "land" : "port";
+            String key = placeKey(p);
             prefs.edit().putFloat(PREF_X + key, clamp(fx)).putFloat(PREF_Y + key, clamp(fy)).apply();
         }
 
