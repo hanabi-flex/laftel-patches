@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.2.0-dev.2",
+  "version": "1.2.0-dev.3",
   "patches": [
     {
       "name": "Copy text",
@@ -120,7 +120,7 @@
     },
     {
       "name": "Moment trim buttons",
-      "description": "모먼트 만들기 화면에 구간의 시작과 끝을 1초씩 옮기는 버튼과, 손잡이를 드래그하는 동안 타임라인 가장자리 자동 스크롤을 멈추는 스위치를 추가합니다. 끝을 옮기면 미리보기를 끝 5초 전부터 재생해 끝 지점을 바로 확인할 수 있고, 이 동작은 같은 화면의 스위치로 켜고 끕니다. 실험적 기능입니다. 라프텔의 손잡이를 대신 끌어 주는 방식이라 가끔 빗나갈 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "description": "모먼트 만들기 화면에 구간의 시작과 끝을 1초씩 옮기는 버튼과, 손잡이를 드래그하는 동안 타임라인 가장자리 자동 스크롤을 멈추는 스위치를 추가합니다. 끝을 옮기면 미리보기를 끝 몇 초 전부터 재생해 끝 지점을 바로 확인할 수 있습니다. 같은 화면의 스위치로 켜고 끄며, 몇 초 전부터 재생할지 1~5초(기본 5초)로 정합니다. 실험적 기능입니다. 라프텔의 손잡이를 대신 끌어 주는 방식이라 가끔 빗나갈 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": false,
       "category": null,
       "compatiblePackages": [
@@ -323,7 +323,7 @@
     },
     {
       "name": "Subtitle button",
-      "description": "자막이 있는 에피소드에서 가로 전체 화면 플레이어의 오른쪽 위 아이콘(잠금, 전송 버튼이 있으면 전송) 왼쪽에 자막 켬·끔 버튼을 추가합니다. 누르면 라프텔의 자막 메뉴에서 '끄기' 또는 직전에 켜져 있던 자막을 골라 줍니다. 패치 설정에서 끌 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "description": "자막이 있는 에피소드에서 가로 전체 화면 플레이어의 오른쪽 위 아이콘(잠금, 전송 버튼이 있으면 전송) 왼쪽에 자막을 켜고 끄는 스위치를 추가합니다. 누르면 라프텔의 자막 메뉴에서 '끄기' 또는 직전에 켜져 있던 자막을 골라 줍니다. 패치 설정에서 끌 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": false,
       "category": null,
       "compatiblePackages": [

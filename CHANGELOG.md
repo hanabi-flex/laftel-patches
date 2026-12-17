@@ -1,3 +1,10 @@
+## [1.2.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.2.0-dev.2...v1.2.0-dev.3) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Moment trim buttons:** 토글을 스위치로 바꾸고 끝 이동 후 재생 시작 초(1~5초) 조절 추가 ([f8ec4c2](https://github.com/hanabi-flex/laftel-patches/commit/f8ec4c2987ed450c78650705f78a50a3b4542a7e))
+* **Laftel - Subtitle button:** 자막 켬·끔 버튼을 토글 스위치로 변경 ([0b79d4c](https://github.com/hanabi-flex/laftel-patches/commit/0b79d4c4c15c3a6fc7a99fc9879cb5b6733830ad))
+
 ## [1.2.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-17)
 
 ### ✨ New Features
