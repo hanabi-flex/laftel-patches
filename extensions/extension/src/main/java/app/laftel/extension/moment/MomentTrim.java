@@ -54,6 +54,16 @@ import app.laftel.extension.shared.Utils;
  *
  * Frame steps are not offered: the app rounds start and end to whole seconds when it saves.
  *
+ * After an end step, the preview plays from {@value #END_PREVIEW_LEAD_SEC} s before the new end
+ * (switch in the editor, saved). The preview's source has no clip range, so its seek takes
+ * episode milliseconds; the editor loops back to the start by itself when playback reaches the end.
+ * The seek must not overlap JS's own seek of the drag: the editor's seek queue accepts a settle
+ * event only for the seek it asked for (within 0.25 s), and the clip view sends one event for the
+ * last of overlapping seeks, so the preview would stay in its "seeking" state, paused. So the seek
+ * waits until the {@code paused} prop, which JS sets true while it edits or seeks, turns false
+ * again after the drag, and no native seek is pending. A touch of the user, another step, the
+ * switch turned off, or 4 s without settling cancels it, so it never overrides what the user does.
+ *
  * Edge auto-scroll runs while the finger is within 48dp of the track edge and within 80dp of the
  * track vertically. While the switch is on, the touches of a drag that starts on a trim handle are
  * passed to the app 120dp below the track (x unchanged; the handle follows x only), so the
@@ -68,6 +78,18 @@ public final class MomentTrim {
     public static final String PATCH_NAME = "Moment trim buttons";
 
     private static final String PREF = "moment.trim_buttons";
+    private static final String PREF_END_PREVIEW = "moment.end_preview";
+
+    /** After the end moves, the preview plays from this many seconds before the new end. */
+    private static final int END_PREVIEW_LEAD_SEC = 5;
+    /** Waiting for JS's seek of the drag to settle: given up after this long since the drag. */
+    private static final long END_PREVIEW_TIMEOUT_MS = 4000;
+    private static final long END_PREVIEW_TICK_MS = 100;
+    /**
+     * No paused=true seen after the drag (JS's seek state never reached the view, or the prop was
+     * already true at the drag): seek once the step has been done and the preview playing this long.
+     */
+    private static final long END_PREVIEW_QUIET_MS = 600;
 
     /** The chip: "01:02 ~ 01:32 (30초", hours only when there are any; no closing parenthesis. */
     private static final Pattern CHIP = Pattern.compile(
@@ -131,6 +153,22 @@ public final class MomentTrim {
         return true;
     }
 
+    /** The switch in the editor: after the end moves, play the preview from just before it. On by default. */
+    public static boolean isEndPreviewOn() {
+        SharedPreferences prefs = PatchSettings.prefs();
+        return prefs == null || prefs.getBoolean(PREF_END_PREVIEW, true);
+    }
+
+    private static boolean setEndPreviewOn(boolean on) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        if (!prefs.edit().putBoolean(PREF_END_PREVIEW, on).commit()) {
+            prefs.edit().putBoolean(PREF_END_PREVIEW, !on).apply();
+            return false;
+        }
+        return true;
+    }
+
     // ---- injection ----
 
     /**
@@ -144,6 +182,27 @@ public final class MomentTrim {
             Utils.runOnMainThread(() -> track(clip));
         } catch (Throwable ex) {
             Utils.logException("Moment trim: onClipViewCreated failure", ex);
+        }
+    }
+
+    /**
+     * Injection point: start of {@code LaftelClipView.setPaused(boolean)}, before the view stores
+     * the prop. In the moment editor JS sets it to {@code status.type !== "playing"}.
+     */
+    public static void onClipPausedSet(Object view, boolean paused) {
+        try {
+            if (!(view instanceof View) || !isAvailable()) return;
+            View clip = (View) view;
+            Utils.runOnMainThread(() -> {
+                try {
+                    Host host = Host.find(clip.getRootView());
+                    if (host != null) host.onClipPaused(clip, paused);
+                } catch (Throwable ex) {
+                    Utils.logException("Moment trim: onClipPaused failure", ex);
+                }
+            });
+        } catch (Throwable ex) {
+            Utils.logException("Moment trim: onClipPausedSet failure", ex);
         }
     }
 
@@ -221,6 +280,11 @@ public final class MomentTrim {
      * the screen, so the tree is not scanned for the editor while they play.
      */
     public static boolean hasEditorPreview(View root) {
+        return editorPreview(root) != null;
+    }
+
+    /** The editor's preview clip view in root (see {@link #hasEditorPreview}), or null. */
+    static View editorPreview(View root) {
         synchronized (clips) {
             java.util.Iterator<WeakReference<View>> it = clips.iterator();
             while (it.hasNext()) {
@@ -234,10 +298,10 @@ public final class MomentTrim {
                 int h = clip.getHeight();
                 if (w <= 0 || h <= 0 || w >= root.getWidth()) continue;
                 float ratio = w / (float) h;
-                if (Math.abs(ratio - 16f / 9f) < 0.12f) return true;
+                if (Math.abs(ratio - 16f / 9f) < 0.12f) return clip;
             }
         }
-        return false;
+        return null;
     }
 
     // ---- the overlay of one window ----
@@ -252,6 +316,8 @@ public final class MomentTrim {
         /** The trim buttons row (Moment trim buttons patch). */
         private final LinearLayout trimRow;
         private final TextView edgeSwitch;
+        /** After the end moves, play the preview from just before the new end. */
+        private final TextView endPreviewSwitch;
         /** The episode's playback bookmarks (Playback bookmarks patch), display only. */
         private final TextView bookmarkRow;
         private final float density;
@@ -262,6 +328,30 @@ public final class MomentTrim {
         private int geometry;
         private boolean busy;
         private String hidReason;
+
+        /**
+         * End preview of the current end step: the preview clip, armed until it fires, is given up
+         * or another step starts. Fires once the step is done and JS's seek of the last drag
+         * settled (paused prop true since that drag, then false).
+         */
+        private WeakReference<View> endClip = new WeakReference<>(null);
+        private boolean endArmed;
+        /** Bumped on every arm and disarm: ticks of an earlier arm stop. */
+        private int endGeneration;
+        private long endDragAt;
+        /** paused=true seen after the last drag. */
+        private boolean endSawPause;
+        /** paused=false seen after that (JS's seek of the drag settled). */
+        private boolean endSettled;
+        private boolean endStepDone;
+        private long endStepDoneAt;
+        private int endStartSec;
+        private int endEndSec;
+        /** Pills left out because the panel does not fit below the track: 0 none, 1 end preview, 2 both. */
+        private int compact;
+
+        /** A synthetic touch of a step is being dispatched. */
+        private boolean dispatching;
 
         /** A user drag that started on a trim handle is being moved below the track. */
         private boolean shifting;
@@ -314,7 +404,7 @@ public final class MomentTrim {
             edgeSwitch.setOnClickListener(v -> {
                 try {
                     edgeScrollPaused = !edgeScrollPaused;
-                    setFilterActive(edgeScrollPaused);
+                    updateFilter();
                     Utils.logInfo("Moment trim: edge auto-scroll " + (edgeScrollPaused ? "paused" : "on"));
                 } catch (Throwable ex) {
                     edgeScrollPaused = false;
@@ -326,6 +416,22 @@ public final class MomentTrim {
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             switchParams.topMargin = dp(6);
             panel.addView(edgeSwitch, switchParams);
+            endPreviewSwitch = pill(context, "");
+            endPreviewSwitch.setOnClickListener(v -> {
+                try {
+                    boolean on = !isEndPreviewOn();
+                    if (!setEndPreviewOn(on)) toast("설정을 저장하지 못했어요.");
+                    if (!isEndPreviewOn()) disarmEnd("switch off");
+                    Utils.logInfo("Moment trim: end preview " + (isEndPreviewOn() ? "on" : "off"));
+                } catch (Throwable ex) {
+                    Utils.logException("Moment trim: end preview switch failure", ex);
+                }
+                refreshSwitch();
+            });
+            LinearLayout.LayoutParams endPreviewParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            endPreviewParams.topMargin = dp(6);
+            panel.addView(endPreviewSwitch, endPreviewParams);
             refreshSwitch();
             bookmarkRow = new TextView(context);
             bookmarkRow.setTextColor(0xFFFFFFFF);
@@ -367,6 +473,10 @@ public final class MomentTrim {
         private void refreshSwitch() {
             edgeSwitch.setText(edgeScrollPaused ? "가장자리 자동 스크롤: 끔" : "가장자리 자동 스크롤: 켬");
             edgeSwitch.setContentDescription(edgeSwitch.getText());
+            endPreviewSwitch.setText(isEndPreviewOn()
+                    ? "끝 이동 후 " + END_PREVIEW_LEAD_SEC + "초 전부터 재생: 켬"
+                    : "끝 이동 후 " + END_PREVIEW_LEAD_SEC + "초 전부터 재생: 끔");
+            endPreviewSwitch.setContentDescription(endPreviewSwitch.getText());
         }
 
         @Override
@@ -416,6 +526,7 @@ public final class MomentTrim {
 
         private void hide() {
             if (layer.getVisibility() != View.GONE) layer.setVisibility(View.GONE);
+            if (endArmed) disarmEnd("editor hidden");
             setFilterActive(false);
         }
 
@@ -432,11 +543,13 @@ public final class MomentTrim {
         private void showRows(boolean trim, String bookmarks) {
             int trimVisibility = trim ? View.VISIBLE : View.GONE;
             if (trimRow.getVisibility() != trimVisibility) trimRow.setVisibility(trimVisibility);
-            if (edgeSwitch.getVisibility() != trimVisibility) edgeSwitch.setVisibility(trimVisibility);
+            showPills(trim);
             if (bookmarks == null) {
                 if (bookmarkRow.getVisibility() != View.GONE) bookmarkRow.setVisibility(View.GONE);
             } else {
-                bookmarkRow.setMaxWidth(root.getWidth() - dp(32));
+                // (setMaxWidth always requests a layout: only on a change, or update() loops.)
+                int maxWidth = root.getWidth() - dp(32);
+                if (bookmarkRow.getMaxWidth() != maxWidth) bookmarkRow.setMaxWidth(maxWidth);
                 if (!bookmarks.contentEquals(bookmarkRow.getText())) {
                     bookmarkRow.setText(bookmarks);
                     bookmarkRow.setContentDescription(bookmarks);
@@ -450,6 +563,19 @@ public final class MomentTrim {
                 params.topMargin = margin;
                 bookmarkRow.setLayoutParams(params);
             }
+        }
+
+        private void showPills(boolean trim) {
+            int edgeVisibility = trim && compact < 2 ? View.VISIBLE : View.GONE;
+            int endVisibility = trim && compact < 1 ? View.VISIBLE : View.GONE;
+            if (edgeSwitch.getVisibility() != edgeVisibility) edgeSwitch.setVisibility(edgeVisibility);
+            if (endPreviewSwitch.getVisibility() != endVisibility) endPreviewSwitch.setVisibility(endVisibility);
+        }
+
+        /** Height of a pill row in the panel, top margin included, whether it is shown or not. */
+        private int pillHeight(View pill, int spec) {
+            pill.measure(spec, spec);
+            return pill.getMeasuredHeight() + ((ViewGroup.MarginLayoutParams) pill.getLayoutParams()).topMargin;
         }
 
         private void hidden(String reason) {
@@ -552,9 +678,26 @@ public final class MomentTrim {
             layer.getLocationInWindow(layerAt);
             int spec = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED);
             panel.measure(spec, spec);
+            int top = editor.track[3] + dp(12);
+            if (trimRow.getVisibility() == View.VISIBLE) {
+                // Leave out the switches, the end preview one first, rather than hide the buttons;
+                // take them back when they fit again (short or split-screen windows).
+                int edge = pillHeight(edgeSwitch, spec);
+                int end = pillHeight(endPreviewSwitch, spec);
+                int base = panel.getMeasuredHeight()
+                        - (edgeSwitch.getVisibility() == View.VISIBLE ? edge : 0)
+                        - (endPreviewSwitch.getVisibility() == View.VISIBLE ? end : 0);
+                int room = root.getHeight() - top;
+                int level = base + edge + end <= room ? 0 : base + edge <= room ? 1 : 2;
+                if (level != compact) {
+                    compact = level;
+                    showPills(true);
+                    Utils.logDebug("Moment trim: switches left out " + level);
+                }
+                panel.measure(spec, spec);
+            }
             int width = panel.getMeasuredWidth();
             int height = panel.getMeasuredHeight();
-            int top = editor.track[3] + dp(12);
             int left = (root.getWidth() - width) / 2;
             if (top + height > root.getHeight() || width > root.getWidth()) {
                 hidden("no room below the track");
@@ -568,7 +711,13 @@ public final class MomentTrim {
                 layer.setVisibility(View.VISIBLE);
                 Utils.logDebug("Moment trim: buttons shown");
             }
-            setFilterActive(trimRow.getVisibility() == View.VISIBLE && edgeScrollPaused);
+            updateFilter();
+        }
+
+        /** The touch filter is on while the edge pause or an end preview needs it and the buttons are shown. */
+        private void updateFilter() {
+            setFilterActive(layer.getVisibility() == View.VISIBLE && trimRow.getVisibility() == View.VISIBLE
+                    && (edgeScrollPaused || endArmed));
         }
 
         // ---- stepping ----
@@ -594,13 +743,16 @@ public final class MomentTrim {
                 return;
             }
             busy = true;
+            if (endArmed) disarmEnd("another step");
+            if (!start && isEndPreviewOn()) armEnd();
             if (!drag(editor, start, seconds, true)) {
                 busy = false;
+                disarmEnd(null);
                 return;
             }
             int expected = was + seconds;
             long now = SystemClock.uptimeMillis();
-            layer.postDelayed(() -> poll(start, seconds, expected, was, 0, now), POLL_MS);
+            layer.postDelayed(() -> poll(start, seconds, expected, was, was, 0, now), POLL_MS);
         }
 
         /**
@@ -610,30 +762,39 @@ public final class MomentTrim {
          * Still unchanged: the handle is at a limit the app does not show (video end, visible part
          * of the timeline).
          */
-        private void poll(boolean start, int seconds, int expected, int was, int attempt, long since) {
+        private void poll(boolean start, int seconds, int expected, int origin, int was, int attempt, long since) {
             try {
                 Editor now = readEditor();
                 if (now == null) {
                     busy = false;
+                    disarmEnd(null);
                     return;
                 }
                 int got = start ? now.startSec : now.endSec;
                 long waited = SystemClock.uptimeMillis() - since;
                 if (got == was && waited < CHANGE_TIMEOUT_MS) {
-                    layer.postDelayed(() -> poll(start, seconds, expected, was, attempt, since), POLL_MS);
+                    layer.postDelayed(() -> poll(start, seconds, expected, origin, was, attempt, since), POLL_MS);
                     return;
                 }
                 Utils.logDebug("Moment trim: " + (start ? "start " : "end ") + was + " -> " + got
                         + " (wanted " + expected + ", attempt " + attempt + ", " + waited + " ms)");
                 if (got == expected) {
                     busy = false;
+                    endStepFinished(now);
                     return;
                 }
                 int next;
                 boolean outside;
                 if (got == was) {
+                    if (attempt > 0 && got != origin) {
+                        // The correction drag missed, but the side did move: keep that.
+                        busy = false;
+                        endStepFinished(now);
+                        return;
+                    }
                     if (attempt > 0) {
                         busy = false;
+                        disarmEnd(null);
                         toast(seconds > 0 ? "더 뒤로 옮길 수 없어요." : "더 앞으로 옮길 수 없어요.");
                         return;
                     }
@@ -642,6 +803,7 @@ public final class MomentTrim {
                 } else {
                     if (attempt >= 2) {
                         busy = false;
+                        endStepFinished(now);
                         return;
                     }
                     next = expected - got;
@@ -649,12 +811,14 @@ public final class MomentTrim {
                 }
                 if (!drag(now, start, next, outside)) {
                     busy = false;
+                    disarmEnd(null);
                     return;
                 }
                 long restart = SystemClock.uptimeMillis();
-                layer.postDelayed(() -> poll(start, seconds, expected, got, attempt + 1, restart), POLL_MS);
+                layer.postDelayed(() -> poll(start, seconds, expected, origin, got, attempt + 1, restart), POLL_MS);
             } catch (Throwable ex) {
                 busy = false;
+                disarmEnd(null);
                 Utils.logException("Moment trim: poll failure", ex);
             }
         }
@@ -695,6 +859,12 @@ public final class MomentTrim {
             float activateY = y + touchSlop + 2 * density;
             float dx = seconds * perSecond;
             long downTime = SystemClock.uptimeMillis();
+            if (endArmed && !start) {
+                // A new JS seek follows this drag: only its own pause and settle count.
+                endDragAt = downTime;
+                endSawPause = false;
+                endSettled = false;
+            }
             dispatch(downTime, downTime, MotionEvent.ACTION_DOWN, x, y);
             dispatch(downTime, downTime + 16, MotionEvent.ACTION_MOVE, x, activateY);
             dispatch(downTime, downTime + 32, MotionEvent.ACTION_MOVE, x + dx, activateY);
@@ -716,10 +886,114 @@ public final class MomentTrim {
             MotionEvent event = MotionEvent.obtain(downTime, eventTime, action, 1,
                     new MotionEvent.PointerProperties[]{properties}, new MotionEvent.PointerCoords[]{coords},
                     0, 0, 1, 1, 0, 0, InputDevice.SOURCE_TOUCHSCREEN, 0);
+            // (The decor view passes it through the window callback, so the touch filter sees it.)
+            dispatching = true;
             try {
                 root.dispatchTouchEvent(event);
             } finally {
+                dispatching = false;
                 event.recycle();
+            }
+        }
+
+        // ---- end preview ----
+
+        private void armEnd() {
+            View clip = editorPreview(root);
+            if (!(clip instanceof ClipAccess)) {
+                Utils.logDebug("Moment trim: no preview clip to seek");
+                return;
+            }
+            Activity activity = activityOf(content.getContext());
+            if (activity == null || activity.getWindow() == null || activity.getWindow().getDecorView() != root) {
+                // No touch filter there, so a touch of the user could not cancel it.
+                Utils.logDebug("Moment trim: editor not in the activity window, no end preview");
+                return;
+            }
+            endClip = new WeakReference<>(clip);
+            endArmed = true;
+            int generation = ++endGeneration;
+            endDragAt = SystemClock.uptimeMillis();
+            endSawPause = false;
+            endSettled = false;
+            endStepDone = false;
+            // A touch of the user cancels it (the touch filter tells it from our synthetic drags).
+            updateFilter();
+            layer.postDelayed(() -> endTick(generation), END_PREVIEW_TICK_MS);
+        }
+
+        private void disarmEnd(String reason) {
+            if (!endArmed) return;
+            endArmed = false;
+            endGeneration++;
+            if (reason != null) Utils.logDebug("Moment trim: end preview cancelled (" + reason + ")");
+            updateFilter();
+        }
+
+        /** The end step is over and the chip shows the editor's new selection. */
+        private void endStepFinished(Editor editor) {
+            if (!endArmed) return;
+            endStepDone = true;
+            endStepDoneAt = SystemClock.uptimeMillis();
+            endStartSec = editor.startSec;
+            endEndSec = editor.endSec;
+            // JS rendered the drag by now: paused now is the drag's edit or seek, not an earlier state.
+            View clip = endClip.get();
+            if (clip instanceof ClipAccess && ((ClipAccess) clip).patch_isPaused()) {
+                endSawPause = true;
+                endSettled = false;
+            }
+        }
+
+        /** The paused prop of a clip view in this window is being set (before the view stores it). */
+        void onClipPaused(View clip, boolean paused) {
+            if (!endArmed || clip != endClip.get()) return;
+            if (paused) {
+                endSawPause = true;
+                endSettled = false;
+            } else if (endSawPause) {
+                endSettled = true;
+            }
+        }
+
+        /** Checks the armed end preview every 100 ms until it seeks or is given up. */
+        private void endTick(int generation) {
+            try {
+                if (generation != endGeneration || !endArmed) return;
+                long now = SystemClock.uptimeMillis();
+                View clip = endClip.get();
+                if (now - endDragAt > END_PREVIEW_TIMEOUT_MS) {
+                    disarmEnd("timed out, paused " + endSawPause + ", settled " + endSettled);
+                    return;
+                }
+                if (!(clip instanceof ClipAccess) || clip != editorPreview(root)) {
+                    disarmEnd("preview gone");
+                    return;
+                }
+                ClipAccess access = (ClipAccess) clip;
+                boolean settled = endSettled
+                        || (!endSawPause && endStepDone && now - endStepDoneAt >= END_PREVIEW_QUIET_MS);
+                // Not while JS edits, seeks or is paused, nor while a seek is pending natively: the
+                // editor's seek queue would miss its settle event and stay paused.
+                if (!endStepDone || !settled || access.patch_isPaused() || access.patch_hasPendingSeek()) {
+                    layer.postDelayed(() -> endTick(generation), END_PREVIEW_TICK_MS);
+                    return;
+                }
+                Editor editor = readEditor();
+                if (editor == null || editor.startSec != endStartSec || editor.endSec != endEndSec) {
+                    disarmEnd("selection changed");
+                    return;
+                }
+                String how = endSettled ? "settled" : "quiet";
+                long since = now - endDragAt;
+                disarmEnd(null);
+                int sec = Math.max(editor.startSec, editor.endSec - END_PREVIEW_LEAD_SEC);
+                access.patch_seekToMs(sec * 1000.0);
+                Utils.logDebug("Moment trim: end preview from " + sec + " s (end " + editor.endSec + " s, "
+                        + how + ", " + since + " ms)");
+            } catch (Throwable ex) {
+                disarmEnd(null);
+                Utils.logException("Moment trim: end preview failure", ex);
             }
         }
 
@@ -775,6 +1049,8 @@ public final class MomentTrim {
             int action = event.getActionMasked();
             if (action == MotionEvent.ACTION_DOWN) {
                 shifting = false;
+                // (Our own panel: a step or the switch cancels it themselves.)
+                if (endArmed && !dispatching && !onPanel(event.getX(), event.getY())) disarmEnd("touch");
                 if (!edgeScrollPaused || busy || layer.getVisibility() != View.VISIBLE) return event;
                 Editor editor = readEditor();
                 if (editor == null || !onHandle(editor, event.getX(), event.getY())) return event;
@@ -797,6 +1073,14 @@ public final class MomentTrim {
                     new MotionEvent.PointerProperties[]{properties}, new MotionEvent.PointerCoords[]{coords},
                     event.getMetaState(), event.getButtonState(), event.getXPrecision(), event.getYPrecision(),
                     event.getDeviceId(), event.getEdgeFlags(), event.getSource(), event.getFlags());
+        }
+
+        /** Within our panel (window coordinates, as the decor view gets them). */
+        private boolean onPanel(float x, float y) {
+            if (layer.getVisibility() != View.VISIBLE) return false;
+            int[] at = new int[2];
+            panel.getLocationInWindow(at);
+            return x >= at[0] && x < at[0] + panel.getWidth() && y >= at[1] && y < at[1] + panel.getHeight();
         }
 
         /** Within a handle's touch area: its bounds plus the 14dp hit slop left and right. */
@@ -833,6 +1117,7 @@ public final class MomentTrim {
                     step(start, seconds);
                 } catch (Throwable ex) {
                     busy = false;
+                    disarmEnd(null);
                     Utils.logException("Moment trim: step failure", ex);
                 }
             });
