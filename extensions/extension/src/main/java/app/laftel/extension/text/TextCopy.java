@@ -128,16 +128,87 @@ public final class TextCopy {
     }
 
     public static String describeScope(int scope) {
-        return scope == SCOPE_ALL ? "모든 텍스트" : "작품명·에피소드 제목·댓글";
+        return scope == SCOPE_ALL ? "모든 텍스트" : "고른 항목";
+    }
+
+    // ---- items of the "고른 항목" scope ----
+
+    /** One kind of text the targeted scope recognizes; each can be turned off in patch settings. */
+    public static final class Item {
+        public final String key;
+        /** The screen, as named in the app ("작품 상세"). */
+        public final String screen;
+        /** The text on that screen ("작품명"). */
+        public final String label;
+
+        Item(String key, String screen, String label) {
+            this.key = key;
+            this.screen = screen;
+            this.label = label;
+        }
+    }
+
+    public static final Item DETAIL_TITLE = new Item("detail.title", "작품 상세", "작품명");
+    public static final Item DETAIL_EPISODE = new Item("detail.episode", "작품 상세", "에피소드 제목");
+    public static final Item DETAIL_SYNOPSIS = new Item("detail.synopsis", "작품 상세", "에피소드 줄거리");
+    public static final Item INFO_SYNOPSIS = new Item("info.synopsis", "작품 정보", "줄거리");
+    public static final Item INFO_CAST = new Item("info.cast", "작품 정보", "성우 정보");
+    public static final Item INFO_STAFF = new Item("info.staff", "작품 정보", "제작 정보");
+    public static final Item PLAYER_TITLE = new Item("player.title", "세로 플레이어", "작품명·에피소드 제목");
+    public static final Item PLAYER_EPISODE = new Item("player.episode", "세로 플레이어", "에피소드 목록 제목");
+    public static final Item PLAYER_SYNOPSIS = new Item("player.synopsis", "세로 플레이어", "에피소드 줄거리");
+    public static final Item PLAYER_COMMENT = new Item("player.comment", "세로 플레이어", "댓글 미리보기");
+    public static final Item COMMENT = new Item("comment", "댓글 창", "댓글");
+    public static final Item TALK_POST = new Item("talk.post", "신작톡", "글 본문");
+    public static final Item TALK_COMMENT = new Item("talk.comment", "신작톡", "글의 댓글");
+
+    /** In the order the settings list them. */
+    public static final Item[] ITEMS = {
+            DETAIL_TITLE, DETAIL_EPISODE, DETAIL_SYNOPSIS,
+            INFO_SYNOPSIS, INFO_CAST, INFO_STAFF,
+            PLAYER_TITLE, PLAYER_EPISODE, PLAYER_SYNOPSIS, PLAYER_COMMENT,
+            COMMENT, TALK_POST, TALK_COMMENT,
+    };
+
+    private static final String PREF_ITEM = "text_copy.item.";
+
+    /** Whether the item is on. All are on by default. */
+    public static boolean isItemOn(Item item) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        return prefs == null || prefs.getBoolean(PREF_ITEM + item.key, true);
+    }
+
+    /** Saves all item settings at once (index = index in {@link #ITEMS}). */
+    public static boolean setItemsOn(boolean[] on) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null || on.length != ITEMS.length) return false;
+        boolean[] old = new boolean[ITEMS.length];
+        SharedPreferences.Editor editor = prefs.edit();
+        for (int i = 0; i < ITEMS.length; i++) {
+            old[i] = isItemOn(ITEMS[i]);
+            editor.putBoolean(PREF_ITEM + ITEMS[i].key, on[i]);
+        }
+        if (!editor.commit()) {
+            SharedPreferences.Editor undo = prefs.edit();
+            for (int i = 0; i < ITEMS.length; i++) undo.putBoolean(PREF_ITEM + ITEMS[i].key, old[i]);
+            undo.apply();
+            return false;
+        }
+        return true;
+    }
+
+    public static int countItemsOn() {
+        int count = 0;
+        for (Item item : ITEMS) if (isItemOn(item)) count++;
+        return count;
     }
 
     public static String scopeSummary(int scope) {
         if (scope == SCOPE_ALL) {
             return "플레이어 화면을 뺀 모든 글자에서 동작합니다. 버튼이나 탭 이름을 길게 눌러도 창이 열립니다.";
         }
-        return "작품 상세의 작품명·에피소드 제목, 세로 플레이어의 작품명·에피소드 제목·에피소드 목록, "
-                + "댓글 창의 댓글 본문에서 동작합니다. 화면 구성으로 대상을 찾으므로 라프텔이 업데이트되면 "
-                + "일부가 동작하지 않을 수 있습니다. 그때는 '모든 텍스트'로 바꿔 주세요.";
+        return "'항목 선택'에서 고른 화면의 항목에서만 동작합니다. 화면 구성으로 대상을 찾으므로 라프텔이 "
+                + "업데이트되면 일부가 동작하지 않을 수 있습니다. 그때는 '모든 텍스트'로 바꿔 주세요.";
     }
 
     // ---- touch watcher ----

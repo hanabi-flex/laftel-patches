@@ -74,6 +74,7 @@ final class TextTargets {
     private static final Pattern COMMENT_TIME = Pattern.compile(
             "^(방금 ?전|\\d+ ?(초|분|시간|일|주|개월|달|년) ?전|\\d{2,4}[.\\-/]\\d{1,2}[.\\-/]\\d{1,2}\\.?)( \\(수정됨\\))?$");
     private static final Pattern MORE = Pattern.compile("^(\\.\\.\\.|…)?\\s*더 ?보기$");
+    private static final Pattern MORE_SUFFIX = Pattern.compile("\\s*(\\.\\.\\.|…)\\s*더 ?보기$");
     private static final String SPOILER_NOTICE = "스포일러가 있어요!";
 
     private static final Map<Class<?>, Boolean> reactTextClasses = new HashMap<>();
@@ -94,16 +95,36 @@ final class TextTargets {
         String blocked = playerBlock(root, text, tabs, x, y);
         if (blocked != null) return new Result(null, blocked);
 
-        Result result;
         if (scope == TextCopy.SCOPE_ALL) {
-            result = new Result(text, "text (all texts)");
-        } else {
-            String kind = targetKind(root, text, tabs);
-            if (kind == null) return new Result(null, "not a title or comment");
-            result = new Result(text, kind);
+            Result result = new Result(text, "text (all texts)");
+            fillValue(result);
+            return result;
         }
-        fillValue(result);
+        Match match = targetKind(root, text, tabs);
+        if (match == null) return new Result(null, "not a target item");
+        if (!TextCopy.isItemOn(match.item)) return new Result(null, match.item.key + " is off");
+        Result result = new Result(text, match.item.key);
+        if (match.value != null) {
+            result.value = match.value;
+        } else {
+            fillValue(result);
+        }
         return result;
+    }
+
+    /** A recognized item, with the text to show when it is not just the pressed text. */
+    private static final class Match {
+        final TextCopy.Item item;
+        final String value;
+
+        Match(TextCopy.Item item, String value) {
+            this.item = item;
+            this.value = value;
+        }
+
+        Match(TextCopy.Item item) {
+            this(item, null);
+        }
     }
 
     /** Why a long press at (x, y) is over the video, or null when it is not. */
@@ -135,7 +156,14 @@ final class TextTargets {
         TextView text = result.text;
         View container = collapsedContainer(text);
         if (container == null) {
-            result.value = text.getText().toString().trim();
+            // A one-line collapsed text holds the button in the same text: "본문 ...더 보기".
+            String value = text.getText().toString().trim();
+            java.util.regex.Matcher tail = MORE_SUFFIX.matcher(value);
+            if (tail.find() && tail.start() > 0) {
+                value = value.substring(0, tail.start()).trim();
+                result.truncated = true;
+            }
+            result.value = value;
             return;
         }
         List<TextView> lines = new ArrayList<>();
@@ -178,7 +206,7 @@ final class TextTargets {
 
     // ---- recognition ----
 
-    private static String targetKind(View root, TextView text, View tabs) {
+    private static Match targetKind(View root, TextView text, View tabs) {
         String value = text.getText().toString().trim();
 
         // Comment sheet (over the player page, or anywhere a comment list has its header).
@@ -190,20 +218,52 @@ final class TextTargets {
             // (tap to expand), which is fine.
             View pressable = clickableAncestor(text, list);
             if (pressable != null && collapsedContainer(text) == null) return null;
-            return "comment";
+            return new Match(TextCopy.COMMENT);
         }
+
+        // "에피소드 줄거리" sheet ("...더 보기" of the player page): episode title and whole synopsis.
+        if (list != null && hasSheetTitle(list, SYNOPSIS_SHEET)) {
+            if (clickableAncestor(text, list) != null) return null;
+            View content = list instanceof ViewGroup && ((ViewGroup) list).getChildCount() > 0
+                    ? ((ViewGroup) list).getChildAt(0) : list;
+            List<TextView> texts = new ArrayList<>();
+            collectTexts(content, texts);
+            boolean first = true;
+            for (TextView other : texts) if (top(other) < top(text)) first = false;
+            return new Match(first && texts.size() > 1 ? TextCopy.PLAYER_TITLE : TextCopy.PLAYER_SYNOPSIS);
+        }
+
+        // 신작톡: posts (list and post screen) and the comments of a post.
+        Match talk = talkTarget(text, value);
+        if (talk != null) return talk.item == null ? null : talk;
+
+        // 작품 정보 (opened from the synopsis of the work detail screen).
+        Match info = infoTarget(root, text, value);
+        if (info != null) return info.item == null ? null : info;
 
         // Portrait player page (the work detail screen, when visible, is never one).
         View page = tabs == null ? pageScroll(root, text) : null;
         if (page != null) {
-            View header = findText(page, EPISODES_TAB);
-            if (header != null && top(text) < top(header) && isTopTwo(page, text, top(header))) {
-                return "player page title";
-            }
-            if (isEpisodeTitle(text, page)) return "player page episode";
             View row = clickableAncestor(text, page);
-            if (row != null && isCommentPreview(row, text)) return "comment preview";
-            return null;
+            if (row != null && isCommentPreview(row, text)) return new Match(TextCopy.PLAYER_COMMENT);
+            if (isEpisodeTitle(text, page)) return new Match(TextCopy.PLAYER_EPISODE);
+            View header = findText(page, EPISODES_TAB);
+            if (header == null || top(text) >= top(header)) return null;
+            if (isTopTwo(page, text, top(header))) return new Match(TextCopy.PLAYER_TITLE);
+            // Below the titles and above "에피소드": the episode synopsis (often collapsed, one
+            // text per line with "...더 보기"). Buttons there are pressable texts.
+            if (MORE.matcher(value).matches()) return null;
+            if (row != null && collapsedContainer(text) == null && lineBlock(text) == null
+                    && !MORE_SUFFIX.matcher(value).find()
+                    && !(isOnlyText(row, text) && text.getWidth() >= page.getWidth() * 0.6f)) {
+                return null; // A button on the page.
+            }
+            if (collapsedContainer(text) == null) {
+                // Exactly two lines that fit: line texts without "...더 보기" (GradientClippedText).
+                View block = lineBlock(text);
+                if (block != null) return new Match(TextCopy.PLAYER_SYNOPSIS, joinLines(block));
+            }
+            return new Match(TextCopy.PLAYER_SYNOPSIS);
         }
 
         // Work detail screen.
@@ -214,15 +274,221 @@ final class TextTargets {
                 // title is compared by text, wherever that text is.
                 TextView title = largestTextAbove(screen, top(tabs));
                 if (title != null && (title == text || value.equals(title.getText().toString().trim()))) {
-                    return "work title";
+                    return new Match(TextCopy.DETAIL_TITLE);
                 }
-                if (isDescendant(text, screen) && isEpisodeTitle(text, screen)) return "episode title";
+                if (isDescendant(text, screen)) {
+                    if (isEpisodeTitle(text, screen)) return new Match(TextCopy.DETAIL_EPISODE);
+                    if (isEpisodeSynopsis(text, screen)) return new Match(TextCopy.DETAIL_SYNOPSIS);
+                }
             }
         }
         return null;
     }
 
-    /** A list whose header ("댓글 67") sits above it, within a few levels up. */
+    // ---- 신작톡 ----
+
+    private static final String POST_MENU = "게시글 메뉴";
+    private static final Pattern LIKED_BY = Pattern.compile("^[0-9,]+명이 좋아합니다\\.?$");
+
+    /**
+     * 신작톡 posts carry a "게시글 메뉴" button (talk-dump 02, 05, 07). The body is below the author
+     * line: a pressable text in the list (tap opens the post), a plain text on the post screen.
+     * Moment cards, the comment preview and the like and comment buttons are pressables inside the
+     * post. On the post screen the comments follow as flat siblings: name, body, time.
+     *
+     * @return a match, a match with a null item for "a 신작톡 text that is not a target", or null
+     *         when the text is not on a 신작톡 screen.
+     */
+    private static Match talkTarget(TextView text, String value) {
+        View post = null;
+        View menu = null;
+        View current = text;
+        for (int level = 0; level < 3 && post == null; level++) {
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof ViewGroup)) break;
+            ViewGroup group = (ViewGroup) parent;
+            // The menu is a direct child of the post (the post screen's comments are siblings of
+            // the post block, so a deeper search would take them for the post).
+            menu = findDescription(group, POST_MENU, 1);
+            if (menu != null && menu != group) post = group;
+            current = group;
+        }
+        if (post != null && top(text) >= top(menu) + menu.getHeight()) {
+            if (clickableAncestor(text, post) != null) return new Match(null); // Moment card, preview, buttons.
+            if (LIKED_BY.matcher(value).matches() || COMMENT_HEADER.matcher(value).matches()
+                    || isCommentChrome(value) || "좋아요".equals(value)) {
+                return new Match(null);
+            }
+            return new Match(TextCopy.TALK_POST);
+        }
+        // A comment of the post screen: in the same scroll content as a post, followed by its time.
+        View scroll = scrollAncestor(text, ScrollView.class);
+        if (scroll == null || findDescription(scroll, POST_MENU, 6) == null) return null;
+        if (post != null) return new Match(null); // Author line of the post.
+        if (isCommentChrome(value) || clickableAncestor(text, scroll) != null) return new Match(null);
+        return isFollowedByTime(text) ? new Match(TextCopy.TALK_COMMENT) : new Match(null);
+    }
+
+    /** Whether the next text below text among its siblings ("더 보기" skipped) is a time ("2개월 전"). */
+    private static boolean isFollowedByTime(TextView text) {
+        ViewParent parent = text.getParent();
+        if (!(parent instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) parent;
+        TextView next = null;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof TextView) || child == text || child.getVisibility() != View.VISIBLE) continue;
+            TextView t = (TextView) child;
+            String v = t.getText() == null ? "" : t.getText().toString().trim();
+            if (v.isEmpty() || MORE.matcher(v).matches()) continue;
+            if (top(t) <= top(text)) continue;
+            if (next == null || top(t) < top(next)) next = t;
+        }
+        return next != null && COMMENT_TIME.matcher(next.getText().toString().trim()).matches();
+    }
+
+    // ---- 작품 정보 ----
+
+    private static final String INFO_SCREEN = "작품 정보";
+    private static final String[] INFO_SECTIONS = {
+            "줄거리", "태그", "성우 정보", "제작 정보", "수상 이력", "등급 및 내용정보"};
+
+    /**
+     * The 작품 정보 page (copy-2 dump 12, talk-dump 10): a top bar titled "작품 정보", then a scroll
+     * view of sections, each a heading text ("줄거리", "성우 정보", "제작 정보", …) followed by its
+     * lines ("레인 갈란드 역  야마시타 다이키", "제작  P.A.Works"). A long press on a cast or staff
+     * line (or on the heading) shows the whole section, one line each.
+     */
+    private static Match infoTarget(View root, TextView text, String value) {
+        View scroll = scrollAncestor(text, ScrollView.class);
+        if (scroll == null || !isInfoScreen(root, scroll)) return null;
+        // Sections and rows may each be wrapped in a view, or flattened away: read the whole page.
+        View content = scroll instanceof ViewGroup && ((ViewGroup) scroll).getChildCount() > 0
+                ? ((ViewGroup) scroll).getChildAt(0) : scroll;
+        List<TextView> texts = new ArrayList<>();
+        collectTexts(content, texts);
+        TextView[] sorted = texts.toArray(new TextView[0]);
+        Arrays.sort(sorted, (a, b) -> top(a) != top(b) ? Integer.compare(top(a), top(b))
+                : Integer.compare(left(a), left(b)));
+        // The section of the pressed text: the last heading at or above it.
+        int heading = -1;
+        int index = -1;
+        for (int i = 0; i < sorted.length; i++) {
+            if (isInfoHeading(sorted[i])) heading = i;
+            if (sorted[i] == text) {
+                index = i;
+                break;
+            }
+        }
+        if (index < 0 || heading < 0) return new Match(null);
+        String name = sorted[heading].getText().toString().trim();
+        TextCopy.Item item;
+        if ("줄거리".equals(name)) item = TextCopy.INFO_SYNOPSIS;
+        else if ("성우 정보".equals(name)) item = TextCopy.INFO_CAST;
+        else if ("제작 정보".equals(name)) item = TextCopy.INFO_STAFF;
+        else return new Match(null);
+        if (clickableAncestor(text, content) != null) return new Match(null); // Tags.
+        // The section ends at the next heading, or at a gap wider than between lines (the
+        // copyright line at the bottom has no heading).
+        StringBuilder section = new StringBuilder();
+        boolean included = index == heading; // A long press on the heading shows the section.
+        int bottom = top(sorted[heading]) + sorted[heading].getHeight();
+        for (int i = heading + 1; i < sorted.length && !isInfoHeading(sorted[i]); i++) {
+            TextView line = sorted[i];
+            if (clickableAncestor(line, content) != null) continue;
+            String lineValue = line.getText().toString().trim();
+            if (COPYRIGHT.matcher(lineValue).find()) break;
+            if (section.length() > 0 && top(line) - bottom > dp(content, 16)) break;
+            if (section.length() > 0) section.append('\n');
+            section.append(line.getText().toString().trim());
+            bottom = top(line) + line.getHeight();
+            if (line == text) included = true;
+        }
+        if (!included) return new Match(null);
+        if (section.length() == 0) return new Match(null);
+        return new Match(item, section.toString());
+    }
+
+    private static final Pattern COPYRIGHT = Pattern.compile("^(©|ⓒ|\\(c\\)|copyright)", Pattern.CASE_INSENSITIVE);
+
+    private static boolean isInfoHeading(TextView text) {
+        String value = text.getText().toString().trim();
+        for (String section : INFO_SECTIONS) if (section.equals(value)) return true;
+        return false;
+    }
+
+    /** A visible top bar titled "작품 정보" above the scroll view. */
+    private static boolean isInfoScreen(View root, View scroll) {
+        ViewParent parent = scroll.getParent();
+        for (int level = 0; level < 3 && parent instanceof ViewGroup; level++) {
+            ViewGroup group = (ViewGroup) parent;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View child = group.getChildAt(i);
+                if (child == scroll) continue;
+                TextView title = findTextMatching(child, Pattern.compile("^" + INFO_SCREEN + "$"), 3);
+                if (title != null && top(title) + title.getHeight() <= top(scroll) + dp(scroll, 4)) {
+                    int cx = left(title) + title.getWidth() / 2;
+                    int cy = top(title) + title.getHeight() / 2;
+                    View hit = hitTest(root, root, cx, cy, 0, 0);
+                    return hit != null && isDescendant(hit, child);
+                }
+            }
+            parent = group.getParent();
+        }
+        return false;
+    }
+
+    /** The view with this content description, searching depth levels down, or null. */
+    private static View findDescription(View view, String description, int depth) {
+        if (view.getVisibility() != View.VISIBLE) return null;
+        CharSequence d = view.getContentDescription();
+        if (d != null && description.contentEquals(d)) return view;
+        if (depth > 0 && view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                View found = findDescription(group.getChildAt(i), description, depth - 1);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
+    /**
+     * The nearest ancestor (up to three levels, a few lines tall) whose texts are all lines of one
+     * text with text among them, when there are at least two lines; else null.
+     */
+    private static View lineBlock(TextView text) {
+        View current = text;
+        View found = null;
+        for (int level = 0; level < 3; level++) {
+            ViewParent parent = current.getParent();
+            if (!(parent instanceof ViewGroup)) break;
+            ViewGroup group = (ViewGroup) parent;
+            if (group.getHeight() > Math.max(1, text.getHeight()) * 8) break;
+            List<TextView> texts = new ArrayList<>();
+            collectTexts(group, texts);
+            if (texts.size() >= 2 && isLineBlock(group, text, null)) found = group;
+            current = group;
+        }
+        return found;
+    }
+
+    /** The texts of a line block, top to bottom, joined as one string ("더 보기" left out). */
+    private static String joinLines(View block) {
+        List<TextView> lines = new ArrayList<>();
+        collectTexts(block, lines);
+        TextView[] sorted = lines.toArray(new TextView[0]);
+        Arrays.sort(sorted, (a, b) -> top(a) != top(b) ? Integer.compare(top(a), top(b))
+                : Integer.compare(left(a), left(b)));
+        StringBuilder joined = new StringBuilder();
+        for (TextView line : sorted) {
+            String value = line.getText().toString();
+            if (MORE.matcher(value.trim()).matches()) continue;
+            joined.append(value);
+        }
+        return joined.toString().trim();
+    }
+
     /**
      * Whether every text of group except "더 보기" is a line of one text: same left edge as text,
      * about the same height, stacked without gaps, with "더 보기" on the last line. A header block
@@ -246,11 +512,13 @@ final class TextTargets {
             int gap = top(sorted[i]) - (top(sorted[i - 1]) + sorted[i - 1].getHeight());
             if (Math.abs(gap) > slack) return false;
         }
+        if (more == null) return true;
         TextView last = sorted[sorted.length - 1];
         int moreCenter = top(more) + more.getHeight() / 2;
         return moreCenter >= top(last) && moreCenter <= top(last) + last.getHeight();
     }
 
+    /** A list whose header ("댓글 67") sits above it, within a few levels up. */
     private static boolean hasCommentHeaderAbove(View list) {
         int listTop = top(list);
         int slack = dp(list, 24);
@@ -310,6 +578,26 @@ final class TextTargets {
             }
         }
         return hasTime && topmost == text;
+    }
+
+    /** Whether text is the only text inside view (a one-line synopsis in its pressable wrapper). */
+    private static boolean isOnlyText(View view, TextView text) {
+        List<TextView> texts = new ArrayList<>();
+        collectTexts(view, texts);
+        return texts.size() == 1 && texts.get(0) == text;
+    }
+
+    /** The episode synopsis of a row with a running time: the text below the time line. */
+    private static boolean isEpisodeSynopsis(TextView text, View within) {
+        View row = clickableAncestor(text, within);
+        if (row == null) return false;
+        List<TextView> texts = new ArrayList<>();
+        collectTexts(row, texts);
+        TextView time = null;
+        for (TextView t : texts) {
+            if (RUNNING_TIME.matcher(t.getText().toString().trim()).matches()) time = t;
+        }
+        return time != null && time != text && top(text) >= top(time) + time.getHeight();
     }
 
     /** Whether text is one of the two topmost texts of the page above y (work title, episode title). */
@@ -446,6 +734,24 @@ final class TextTargets {
     private static boolean hasText(TextView view) {
         CharSequence text = view.getText();
         return text != null && text.toString().trim().length() > 0;
+    }
+
+    private static final String SYNOPSIS_SHEET = "에피소드 줄거리";
+
+    /** Whether a direct sibling of scroll (its sheet's header) is the text title, above it. */
+    private static boolean hasSheetTitle(View scroll, String title) {
+        ViewParent parent = scroll.getParent();
+        if (!(parent instanceof ViewGroup)) return false;
+        ViewGroup group = (ViewGroup) parent;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof TextView && child.getVisibility() == View.VISIBLE
+                    && title.equals(((TextView) child).getText().toString().trim())
+                    && top(child) < top(scroll)) {
+                return true;
+            }
+        }
+        return false;
     }
 
     private static <T> View scrollAncestor(View view, Class<T> type) {

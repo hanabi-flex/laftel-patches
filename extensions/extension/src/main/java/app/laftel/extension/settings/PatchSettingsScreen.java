@@ -503,6 +503,7 @@ final class PatchSettingsScreen {
                                 + "'전체 복사'로 한 번에 복사합니다. 플레이어 화면 위에서는 동작하지 않습니다.",
                         TextCopy.isOn(), TextCopy::setOn));
                 copy.addView(copyScopeRow());
+                copy.addView(copyItemsRow());
             }
 
             // Patch information.
@@ -1167,13 +1168,92 @@ final class PatchSettingsScreen {
 
             Runnable refresh = () -> {
                 int current = TextCopy.getScope();
-                value.setText(current == TextCopy.SCOPE_ALL ? "모든 텍스트" : "지정한 곳");
+                value.setText(TextCopy.describeScope(current));
                 summary.setText(TextCopy.scopeSummary(current));
             };
             refresh.run();
             refreshers.add(refresh);
             row.setOnClickListener(v -> showCopyScopeDialog());
             return row;
+        }
+
+        /** Checkboxes for the items of the "고른 항목" scope; inactive while every text is a target. */
+        private View copyItemsRow() {
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(12), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.setBackground(ripple(false));
+
+            LinearLayout texts = new LinearLayout(activity);
+            texts.setOrientation(LinearLayout.VERTICAL);
+            TextView title = text("항목 선택", 16, palette.text, regular);
+            texts.addView(title);
+            TextView summary = text("", 13, palette.textTertiary, regular);
+            summary.setPadding(0, dp(4), 0, 0);
+            summary.setLineSpacing(0, 1.2f);
+            summary.setEllipsize(null);
+            texts.addView(summary);
+            row.addView(texts, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+            TextView value = text("", 15, palette.textTertiary, regular);
+            LinearLayout.LayoutParams valueParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            valueParams.leftMargin = dp(16);
+            row.addView(value, valueParams);
+            ForwardChevron chevron = new ForwardChevron(activity, palette.text);
+            LinearLayout.LayoutParams chevronParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+            chevronParams.leftMargin = dp(4);
+            row.addView(chevron, chevronParams);
+
+            Runnable refresh = () -> {
+                boolean active = TextCopy.getScope() != TextCopy.SCOPE_ALL;
+                row.setEnabled(active);
+                row.setClickable(active);
+                title.setAlpha(active ? 1f : 0.4f);
+                value.setAlpha(active ? 1f : 0.4f);
+                chevron.setAlpha(active ? 1f : 0.25f);
+                value.setText(TextCopy.countItemsOn() + "/" + TextCopy.ITEMS.length);
+                summary.setText(active
+                        ? "어느 화면의 어떤 글자에서 동작할지 고릅니다."
+                        : "대상이 '모든 텍스트'라 쓰지 않습니다. 모든 글자에서 동작합니다.");
+            };
+            // setOnClickListener makes the row clickable: set it before refresh decides that.
+            row.setOnClickListener(v -> {
+                if (TextCopy.getScope() != TextCopy.SCOPE_ALL) showCopyItemsDialog();
+            });
+            refresh.run();
+            refreshers.add(refresh);
+            return row;
+        }
+
+        private void showCopyItemsDialog() {
+            TextCopy.Item[] items = TextCopy.ITEMS;
+            String[] labels = new String[items.length];
+            boolean[] checked = new boolean[items.length];
+            for (int i = 0; i < items.length; i++) {
+                labels[i] = items[i].screen + " · " + items[i].label;
+                checked[i] = TextCopy.isItemOn(items[i]);
+            }
+            AlertDialog dialog = dialogBuilder()
+                    .setTitle("길게 눌러 보기·복사 항목")
+                    .setMultiChoiceItems(labels, checked, (d, which, isChecked) -> checked[which] = isChecked)
+                    .setPositiveButton("저장", (d, which) -> {
+                        boolean saved = false;
+                        try {
+                            saved = TextCopy.setItemsOn(checked);
+                            Utils.logInfo("Copy text items saved, " + TextCopy.countItemsOn() + " on"
+                                    + (saved ? "" : " (not saved)"));
+                        } catch (Throwable ex) {
+                            Utils.logException("Failed to save copy text items", ex);
+                        }
+                        if (!saved) showSaveFailed();
+                        refreshAll();
+                    })
+                    .setNegativeButton("취소", null)
+                    .create();
+            showStyled(dialog);
         }
 
         private void showCopyScopeDialog() {
