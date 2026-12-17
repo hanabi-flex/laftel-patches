@@ -23,6 +23,7 @@ import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
+import app.laftel.extension.shared.SwitchDrawable;
 import app.laftel.extension.shared.Utils;
 
 /**
@@ -44,7 +45,7 @@ final class BookmarkViews {
         float density = context.getResources().getDisplayMetrics().density;
         TextView view = MenuButtons.button(context);
         view.setText(SWITCH_LABEL);
-        HoldSwitch.SwitchDrawable track = new HoldSwitch.SwitchDrawable(density);
+        SwitchDrawable track = new SwitchDrawable(density);
         // Absolute (right), not relative: see HoldSwitch (menu-3).
         view.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
         view.setCompoundDrawablePadding(Math.round(6 * density));
@@ -80,7 +81,7 @@ final class BookmarkViews {
         return view;
     }
 
-    private static void showSwitch(TextView view, HoldSwitch.SwitchDrawable track) {
+    private static void showSwitch(TextView view, SwitchDrawable track) {
         boolean on = Bookmarks.isButtonOn();
         track.setOn(on);
         view.setTextColor(on ? 0xFFFFFFFF : 0xB3FFFFFF);
@@ -106,7 +107,7 @@ final class BookmarkViews {
     static final class Bar extends LinearLayout {
         private final float density;
         private final TextView header;
-        private final HoldSwitch.SwitchDrawable track;
+        private final SwitchDrawable track;
         private final HorizontalScrollView scroller;
         private final LinearLayout items;
         private WeakReference<View> player = new WeakReference<>(null);
@@ -125,7 +126,7 @@ final class BookmarkViews {
             setGravity(Gravity.CENTER_VERTICAL);
 
             header = pill(context, SWITCH_LABEL);
-            track = new HoldSwitch.SwitchDrawable(density);
+            track = new SwitchDrawable(density);
             track.setOffColor(PageTheme.switchOff(dark));
             header.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
             header.setCompoundDrawablePadding(dp(6));
