@@ -1,3 +1,9 @@
+## [1.2.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.2.0-dev.1...v1.2.0-dev.2) (2026-12-17)
+
+### ✨ New Features
+
+* **Laftel - Moment trim buttons:** 끝 이동 후 미리보기를 끝 5초 전부터 재생하는 기능과 스위치 추가 ([d306a5d](https://github.com/hanabi-flex/laftel-patches/commit/d306a5d238b87d70b341864299642a360613f98a))
+
 ## [1.2.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.1.0...v1.2.0-dev.1) (2026-12-17)
 
 ### ✨ New Features
