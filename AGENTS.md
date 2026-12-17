@@ -228,7 +228,7 @@
 - **커밋 설명과 본문은 한국어로 씁니다.** 릴리스 노트(GitHub Releases, `CHANGELOG.md`)가 커밋 제목에서 만들어지고, 라프텔은 국내 전용 서비스라 사용자 대부분이 한국어 사용자입니다 (사용자 지정, 2026-12-16).
   - 타입(`feat` 등)과 범위의 패치 이름(`Laftel - Seek buttons`)은 영어 그대로 둡니다. 패치 이름은 식별자입니다.
   - 설명은 사용자 입장에서 무엇이 바뀌었는지 씁니다. 예: `feat(Laftel - Seek buttons): 세로 플레이어 에피소드 목록 아래에 이동 버튼 추가`
-  - 릴리스 노트의 섹션 제목은 `.releaserc`의 `presetConfig.types`에서 한국어로 정합니다.
+  - 릴리스 노트의 섹션 제목(`.releaserc`의 `presetConfig.types`)은 영어로 둡니다: `✨ New Features`, `🔧 Improvements`, `🐛 Bug Fixes`, `🚀 Updated App Support`. Morphe 앱이 한국어 제목의 체인지로그를 제대로 인식하지 못합니다 (사용자 지정, 2026-12-17).
 - **생성 파일은 손으로 수정하지 않습니다.** 대상: `patches-list.json`, `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`.
 - 다음 파일은 사용자가 요청할 때만 수정합니다: `.github/workflows/release.yml`, `.releaserc`, `.github/scripts/*`. 새 릴리스 스크립트를 만들지 않습니다.
 - 버전 카탈로그의 `morphe-patcher`를 Morphe Desktop 번들 버전(2.7.0 → patcher 2.9.0)보다 높이지 않습니다. 높이면 Desktop이 번들을 거부합니다.

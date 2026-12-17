@@ -1,22 +1,22 @@
 ## [1.0.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.5...v1.0.0-dev.6) (2026-12-17)
 
-### ✨ 새 기능
+### ✨ New Features
 
 * **Laftel - Copy text:** 작품명·에피소드 제목·댓글을 길게 눌러 전체 보기·복사 ([b6302e8](https://github.com/hanabi-flex/laftel-patches/commit/b6302e8d39bed17d8ef4744e6dc82813a208c05d))
 
 ## [1.0.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.4...v1.0.0-dev.5) (2026-12-16)
 
-### ✨ 새 기능
+### ✨ New Features
 
 * **Laftel - Playback bookmarks:** 백업을 가져오기 / 내보내기 팝업으로 변경 ([fa4e1c8](https://github.com/hanabi-flex/laftel-patches/commit/fa4e1c81c5f17452d411c58c7ff02be8f52cf08f))
 
-### 🐛 버그 수정
+### 🐛 Bug Fixes
 
 * **Laftel - Playback bookmarks:** 실시간 방송에서 북마크 버튼 숨김 ([7cfaff7](https://github.com/hanabi-flex/laftel-patches/commit/7cfaff7241b2b1c5fdea33600b978d69091bef01))
 
 ## [1.0.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.3...v1.0.0-dev.4) (2026-12-16)
 
-### ✨ 새 기능
+### ✨ New Features
 
 * **Laftel - Playback bookmarks:** 재생 위치 북마크 추가 ([bfee4d4](https://github.com/hanabi-flex/laftel-patches/commit/bfee4d4f75bb05ce80ac9c249977371eacaa0090))
 
