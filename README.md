@@ -58,7 +58,7 @@
 4. 빌드·패치·설치: `pwsh scripts/build.ps1` → `pwsh scripts/patch.ps1 -Validate` → `pwsh scripts/install.ps1`
 
 - 빌드 결과물: `patches\build\libs\patches-<version>.mpp` (`.\gradlew.bat buildAndroid`와 같음)
-- 작업 브랜치는 `dev`이고, `main`은 안정 릴리스용입니다.
+- 작업 브랜치는 `dev`이고, `main`은 안정 릴리스용입니다. Pull request는 `dev`로 보내 주세요.
 
 ## 📜 License
 

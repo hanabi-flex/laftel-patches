@@ -239,10 +239,11 @@
 
 | 항목 | 값 |
 |---|---|
-| 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Public**, 2026-12-16 전환). 기본 브랜치 `dev`. `main`은 안정 릴리스용 (첫 프리 릴리스 `v1.0.0-dev.1`, 첫 정식 릴리스 `v1.0.0` 2026-12-17) |
+| 원격 | `origin` = https://github.com/hanabi-flex/laftel-patches (**Public**, 2026-12-16 전환). 기본 브랜치 `main`(2026-12-17 변경, 이전 `dev`). 작업 브랜치는 `dev`, `main`은 안정 릴리스용 (첫 프리 릴리스 `v1.0.0-dev.1`, 첫 정식 릴리스 `v1.0.0` 2026-12-17) |
 | 커밋 작성자 | 저장소 로컬 `user.name`/`user.email`(GitHub noreply)로 설정돼 있습니다. 바꾸거나 전역 설정을 만들지 않습니다 |
 | GitHub CLI | `C:\Program Files\GitHub CLI\gh.exe`. 설치 전에 열린 셸에는 PATH가 없을 수 있으니 전체 경로로 부릅니다. 로그인과 토큰 범위는 `gh auth status`로 확인합니다 |
 | GitHub Actions | **켜져 있습니다** (2026-12-16). `dev` push마다 Release 워크플로가 돌고, `fix`/`feat`/`bump`/`perf` 커밋이면 사전 릴리스를 만듭니다 |
+| 기본 브랜치 영향 | 저장소 첫 화면은 main의 README, 웹 PR의 기본 대상은 `main`입니다. 외부 PR은 `dev`로 받습니다. 이슈 자동 분류(`issue_triage.yml`)는 기본 브랜치의 워크플로·`.github/scripts/issue-triage/`로 돌므로, 이를 고치면 main에 병합된 뒤에 반영됩니다 |
 | 로컬 설정 | `core.longpaths=true`(저장소 로컬). 시스템 `core.autocrlf=true`라 저장소에는 LF로 들어갑니다. `LF will be replaced by CRLF` 경고는 무시해도 됩니다 |
 
 - **커밋**은 사용자가 요청할 때 합니다. 커밋 전에 `git status`로 §8.2의 커밋 금지 대상(`apks/`, `work/`, `tools/` 내용, APK, 키, `local.properties`)이 없는지 확인합니다.
