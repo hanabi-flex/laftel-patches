@@ -30,26 +30,26 @@
 
 ### ✨ New Features
 
-* **Laftel - Moment trim buttons:** add 1-second trim buttons to the moment editor ([df033b0](https://github.com/hanabi-flex/laftel-patches/commit/df033b0d9736d98fd471c8e7ac985d2f80c0c17b))
-* **Laftel - Seek buttons:** add the seek buttons below the portrait player's episode list ([0518ce7](https://github.com/hanabi-flex/laftel-patches/commit/0518ce723c60a4e63b5b8f1ebc4805c9401fe737))
+* **Laftel - Moment trim buttons:** 모먼트 만들기 화면에 1초 단위 구간 조절 버튼 추가 ([df033b0](https://github.com/hanabi-flex/laftel-patches/commit/df033b0d9736d98fd471c8e7ac985d2f80c0c17b))
+* **Laftel - Seek buttons:** 세로 플레이어 에피소드 목록 아래에 이동 버튼 추가 ([0518ce7](https://github.com/hanabi-flex/laftel-patches/commit/0518ce723c60a4e63b5b8f1ebc4805c9401fe737))
 
 ## [1.0.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.0.0-dev.1...v1.0.0-dev.2) (2026-12-16)
 
 ### 🐛 Bug Fixes
 
-* **Laftel - Patch settings:** open the app's own license screen from the license row ([5b79fd5](https://github.com/hanabi-flex/laftel-patches/commit/5b79fd56e173a27dfe07b4e00a2725281fc03ed4))
+* **Laftel - Patch settings:** 오픈소스 라이선스 항목에서 라프텔의 라이선스 화면 열기 ([5b79fd5](https://github.com/hanabi-flex/laftel-patches/commit/5b79fd56e173a27dfe07b4e00a2725281fc03ed4))
 
 ## 1.0.0-dev.1 (2026-12-16)
 
 ### ✨ New Features
 
-* **Laftel - Hide Loop:** hide Loop (short clips) ([4ddda25](https://github.com/hanabi-flex/laftel-patches/commit/4ddda25c1a5ce6daae701864ccc7546d3e790de4))
-* **Laftel - Library tab:** restore 보관함 as a separate bottom tab ([403219c](https://github.com/hanabi-flex/laftel-patches/commit/403219c7c5092bdabb7d56dd3ea3c0630688c44a))
-* **Laftel - Long press speed:** turn the press-and-hold speed-up on and off in the player ([d7e91e3](https://github.com/hanabi-flex/laftel-patches/commit/d7e91e3e55f54391e9a2472161e3ea5245830878))
-* **Laftel - Patch settings:** add a patch settings screen ([7a2806e](https://github.com/hanabi-flex/laftel-patches/commit/7a2806e6e79293d4fa8de7d8429c2abc36c9bb4e))
-* **Laftel - Playback speeds:** custom speed list and long press speed ([6119828](https://github.com/hanabi-flex/laftel-patches/commit/611982834520d4671e8733efee2620ccff2ad72b))
-* **Laftel - Quality and speed buttons:** quality and speed buttons in the full screen player ([ea704ea](https://github.com/hanabi-flex/laftel-patches/commit/ea704ea190cab45f237cd8be8836ea89c00d51c1))
-* **Laftel - Seek buttons:** short labels and a playback position readout ([feefd5c](https://github.com/hanabi-flex/laftel-patches/commit/feefd5c0a3062d038a1d1fd7f7cc7e4c88200b78))
-* **Laftel - Seek buttons:** 1 second and 1 frame seek buttons in the full screen player ([565c337](https://github.com/hanabi-flex/laftel-patches/commit/565c337a18e368a2d6c08edb19c9997e0c0601ef))
-* **Laftel - Subtitle button:** subtitle on/off button in the full screen player ([de25de6](https://github.com/hanabi-flex/laftel-patches/commit/de25de6ed5b1302f086a6dc287c20be00e19e90a))
-* **Laftel - Tab order:** reorder the bottom tabs from patch settings ([d97537d](https://github.com/hanabi-flex/laftel-patches/commit/d97537d551a638c5c94305286683d1b256a6033a))
+* **Laftel - Hide Loop:** 루프(짧은 영상) 숨기기 ([4ddda25](https://github.com/hanabi-flex/laftel-patches/commit/4ddda25c1a5ce6daae701864ccc7546d3e790de4))
+* **Laftel - Library tab:** 보관함을 하단 탭으로 따로 복원 ([403219c](https://github.com/hanabi-flex/laftel-patches/commit/403219c7c5092bdabb7d56dd3ea3c0630688c44a))
+* **Laftel - Long press speed:** 플레이어에서 길게 눌러 빨리 보기 켜고 끄기 ([d7e91e3](https://github.com/hanabi-flex/laftel-patches/commit/d7e91e3e55f54391e9a2472161e3ea5245830878))
+* **Laftel - Patch settings:** 패치 설정 화면 추가 ([7a2806e](https://github.com/hanabi-flex/laftel-patches/commit/7a2806e6e79293d4fa8de7d8429c2abc36c9bb4e))
+* **Laftel - Playback speeds:** 재생 속도 목록과 길게 누를 때 속도 직접 설정 ([6119828](https://github.com/hanabi-flex/laftel-patches/commit/611982834520d4671e8733efee2620ccff2ad72b))
+* **Laftel - Quality and speed buttons:** 가로 전체 화면에 화질·속도 버튼 추가 ([ea704ea](https://github.com/hanabi-flex/laftel-patches/commit/ea704ea190cab45f237cd8be8836ea89c00d51c1))
+* **Laftel - Seek buttons:** 짧은 버튼 이름과 재생 위치 표시 ([feefd5c](https://github.com/hanabi-flex/laftel-patches/commit/feefd5c0a3062d038a1d1fd7f7cc7e4c88200b78))
+* **Laftel - Seek buttons:** 가로 전체 화면에 1초·1프레임 이동 버튼 추가 ([565c337](https://github.com/hanabi-flex/laftel-patches/commit/565c337a18e368a2d6c08edb19c9997e0c0601ef))
+* **Laftel - Subtitle button:** 가로 전체 화면에 자막 켜기/끄기 버튼 추가 ([de25de6](https://github.com/hanabi-flex/laftel-patches/commit/de25de6ed5b1302f086a6dc287c20be00e19e90a))
+* **Laftel - Tab order:** 패치 설정에서 하단 탭 순서 바꾸기 ([d97537d](https://github.com/hanabi-flex/laftel-patches/commit/d97537d551a638c5c94305286683d1b256a6033a))
