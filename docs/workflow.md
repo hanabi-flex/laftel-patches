@@ -67,7 +67,7 @@
 
 ### 1.3 Git 저장소와 GitHub
 
-저장소는 2026-12-15에 만들었습니다. 원격은 https://github.com/hanabi-flex/laftel-patches (Public, 2026-12-16 전환), 작업 브랜치는 `dev`입니다. 규칙은 [AGENTS.md §7.1](../AGENTS.md)에 있습니다.
+저장소는 2026-12-15에 만들었습니다. 원격은 https://github.com/hanabi-flex/laftel-patches (Public, 2026-12-16 전환), 작업 브랜치는 `dev`입니다. 기본 브랜치는 2026-12-17부터 `main`이므로 클론할 때 `-b dev`를 꼭 붙입니다 (빠뜨렸다면 `git switch dev`). 규칙은 [AGENTS.md §7.1](../AGENTS.md)에 있습니다.
 
 **새 PC에서 클론할 때**
 
