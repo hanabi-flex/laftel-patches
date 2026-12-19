@@ -1,3 +1,9 @@
+## [1.3.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.2.0...v1.3.0-dev.1) (2026-12-19)
+
+### ✨ New Features
+
+* **Laftel - Clone app:** 원본 앱과 함께 설치할 수 있는 클론 앱 패치 추가 ([892d917](https://github.com/hanabi-flex/laftel-patches/commit/892d917fd9d5c06404dea15eef5b1f9c00881b53))
+
 ## [1.2.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.1.0...v1.2.0) (2026-12-17)
 
 ### ✨ New Features
