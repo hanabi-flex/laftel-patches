@@ -1,3 +1,15 @@
+## [1.4.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0-dev.1...v1.4.0-dev.2) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Playback bookmarks:** 세로 화면에서 켠 북마크 스위치가 가로 전체 화면에서 꺼진 것으로 보이던 문제 수정 ([97aa218](https://github.com/hanabi-flex/laftel-patches/commit/97aa218ef2994528c08f3cf1c4190707ab43be0d))
+* **Laftel - Playback speeds:** 재생 속도 목록에 넣을 수 있는 개수 안내를 실제와 맞게 수정 ([e304f41](https://github.com/hanabi-flex/laftel-patches/commit/e304f4103bdb4fe33c12250c461ebdd4b9b88cf4))
+* **Laftel - Subtitle button:** 가로 전체 화면 위쪽의 자막·북마크 스위치가 앱 아이콘과 높이가 어긋나던 문제 수정 ([0edfb83](https://github.com/hanabi-flex/laftel-patches/commit/0edfb83b03d4f28ee887e106578c6f9a077ab2b7))
+
+### 🚀 Updated App Support
+
+* **Laftel:** `3.126.0` 지원 추가 ([3a16dbf](https://github.com/hanabi-flex/laftel-patches/commit/3a16dbfdcf0fed2b0499ebd040674c12e45387d8))
+
 ## [1.4.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.3.0...v1.4.0-dev.1) (2026-12-23)
 
 ### ✨ New Features

@@ -32,11 +32,11 @@
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.4.0-dev.1](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.4.0-dev.1)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**15 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.4.0-dev.2](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.4.0-dev.2)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**15 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|
-| 1 | [**라프텔**](PATCHES.md#라프텔-laftelnetlaftel) | 15 | `3.124.0` | [`laftel.net.laftel`](https://play.google.com/store/apps/details?id=laftel.net.laftel) |
+| 1 | [**라프텔**](PATCHES.md#라프텔-laftelnetlaftel) | 15 | `3.126.0`, `3.124.0` | [`laftel.net.laftel`](https://play.google.com/store/apps/details?id=laftel.net.laftel) |
 <!-- PATCHES_END -->
 
 ### 패치 소개
