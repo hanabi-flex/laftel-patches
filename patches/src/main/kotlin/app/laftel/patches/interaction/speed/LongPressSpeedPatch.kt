@@ -61,8 +61,7 @@ val longPressSpeedPatch = patch(
         "가로 전체 화면 플레이어에 이 기능을 켜고 끄는 스위치를 추가합니다. " +
         "재생 속도를 바꿀 수 없는 에피소드에는 적용되지 않습니다. " +
         "패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
-    // Off by default: app-wide side effect (no OTA updates).
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
     dependsOn(sharedExtensionPatch, runtimeBundlePatch, patchSettingsPatch, playerOverlayPatch)

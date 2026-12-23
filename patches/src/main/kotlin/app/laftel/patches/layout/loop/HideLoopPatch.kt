@@ -49,10 +49,9 @@ private const val HIDE_LOOP_SETTING = "hide_loop"
 val hideLoopPatch = patch(
     name = "Hide Loop",
     description = "루프(숏클립) 탭, 홈·검색의 루프 컬렉션, MY > 나의 보관함의 루프 항목, 루프 화면으로 바로 가는 링크를 없앱니다. " +
-        "패치 설정에서 끌 수 있습니다. " +
+        "패치 설정에서 끌 수 있습니다. Library tab 패치를 켜면 이 패치를 꺼도 함께 적용됩니다. " +
         "패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
-    // Off by default: app-wide side effect (no OTA updates).
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
     dependsOn(runtimeBundlePatch, patchSettingsPatch)

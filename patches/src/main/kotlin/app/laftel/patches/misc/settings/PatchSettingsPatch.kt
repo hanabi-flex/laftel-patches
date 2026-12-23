@@ -124,8 +124,7 @@ val patchSettingsScreenPatch = patch(
         "패치 설정 안의 '오픈소스 라이센스' 항목은 라프텔의 라이센스 화면을 엽니다. " +
         "이를 위해 나의 보관함의 루프 화면으로 가는 외부 링크가 라이센스 화면으로 바뀝니다. " +
         "패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
-    // Side effect: no CodePush OTA updates. Patches with switches add this screen themselves.
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
     dependsOn(patchSettingsPatch)

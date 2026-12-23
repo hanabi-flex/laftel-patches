@@ -55,8 +55,7 @@ val tabOrderPatch = patch(
     description = "패치 설정에서 하단 탭 순서를 바꿀 수 있게 합니다. " +
         "기본 순서는 홈, 태그검색, 스토어, 보관함(또는 루프), MY입니다. " +
         "패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
-    // Off by default: app-wide side effect (no OTA updates).
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
     dependsOn(runtimeBundlePatch, patchSettingsPatch)

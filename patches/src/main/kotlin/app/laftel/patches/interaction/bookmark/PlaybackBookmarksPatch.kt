@@ -32,8 +32,7 @@ val playbackBookmarksPatch = patch(
         "누르면 그 위치로 이동하고, 길게 누르면 그 위치로 이동한 뒤 모먼트 만들기를 엽니다. " +
         "모먼트 만들기 화면에도 북마크를 보여 줍니다. 패치 설정에서 JSON으로 백업하고 복원할 수 있습니다. " +
         "패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
-    // Off by default: draws over the app's player and taps its moment button for you.
-    default = false,
+    default = true,
 ) {
     compatibleWith(COMPATIBILITY_LAFTEL)
     dependsOn(sharedExtensionPatch, playerOverlayPatch, momentEditorHookPatch, patchSettingsPatch)
