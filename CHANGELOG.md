@@ -1,3 +1,9 @@
+## [1.4.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0-dev.2...v1.4.0-dev.3) (2026-12-23)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Seek buttons:** 태블릿 가로 전체 화면에서 이동·배속·화질·속도 버튼이 앱 아이콘보다 위에 보이던 문제 수정 ([7dff849](https://github.com/hanabi-flex/laftel-patches/commit/7dff849924f2817a46b42961817620ef9b40e14e))
+
 ## [1.4.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0-dev.1...v1.4.0-dev.2) (2026-12-23)
 
 ### 🐛 Bug Fixes
