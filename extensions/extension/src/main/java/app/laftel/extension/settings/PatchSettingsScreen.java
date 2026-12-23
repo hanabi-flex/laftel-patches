@@ -927,7 +927,8 @@ final class PatchSettingsScreen {
                 body.addView(boostRow());
             }
             body.addView(note("재생 속도를 바꿀 수 없는 작품에서는 라프텔의 원래 동작을 따릅니다. "
-                    + "라프텔 앱 구조상 목록에는 7개까지, 3배속을 넣으면 6개 정도까지 넣을 수 있습니다."));
+                    + "라프텔 앱 구조상 목록에 넣을 수 있는 개수가 정해져 있습니다. 5개까지는 어떤 속도든 넣을 수 있고, "
+                    + "6~7개는 고른 속도에 따라 넣지 못할 수 있습니다."));
         }
 
         private View speedListSwitchRow() {
