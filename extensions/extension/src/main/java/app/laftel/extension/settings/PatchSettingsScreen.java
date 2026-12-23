@@ -42,6 +42,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.function.IntFunction;
+import java.util.function.IntPredicate;
+import java.util.function.IntSupplier;
 
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
@@ -51,6 +54,7 @@ import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.BottomButtons;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
+import app.laftel.extension.player.SkipButton;
 import app.laftel.extension.moment.MomentTrim;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.player.SubtitleButton;
@@ -435,7 +439,7 @@ final class PatchSettingsScreen {
 
             // Buttons on the video player. They apply right away, without a restart.
             if (SeekButtons.isAvailable() || SpeedBoost.isAvailable() || MenuButtons.isAvailable()
-                    || SubtitleButton.isAvailable() || BottomButtons.isAvailable()) {
+                    || SubtitleButton.isAvailable() || BottomButtons.isAvailable() || SkipButton.isAvailable()) {
                 LinearLayout player = section(list, "플레이어 버튼");
                 if (SeekButtons.isAvailable()) {
                     player.addView(instantSwitchRow("초·프레임 이동 버튼",
@@ -483,6 +487,13 @@ final class PatchSettingsScreen {
                     player.addView(bottomButtonRow(BottomButtons.EPISODE));
                     player.addView(bottomButtonRow(BottomButtons.NEXT));
                     player.addView(bottomButtonRow(BottomButtons.MOMENT));
+                }
+                if (SkipButton.isAvailable()) {
+                    player.addView(note("오프닝·엔딩 구간에서 플레이어 오른쪽 아래에 나타나는 '오프닝 스킵', '엔딩 스킵' 버튼을 "
+                            + "작게 만들거나 숨깁니다. 세로 화면과 가로 전체 화면에 모두 적용됩니다. "
+                            + "작게 하면 누를 수 있는 부분(글자)도 함께 작아집니다. "
+                            + "라프텔 메뉴의 '오프닝/엔딩 자동스킵'은 그대로 동작합니다."));
+                    player.addView(skipButtonRow());
                 }
             }
 
@@ -1297,6 +1308,27 @@ final class PatchSettingsScreen {
 
         /** "에피소드 버튼" etc.: show, icon only or hide one bottom row button of the landscape player. */
         private View bottomButtonRow(int button) {
+            String title = "'" + BottomButtons.LABELS[button] + "' 버튼";
+            return modeRow(title, new int[]{BottomButtons.ICON, BottomButtons.SHOW, BottomButtons.HIDE},
+                    () -> BottomButtons.getMode(button), BottomButtons::describeMode,
+                    mode -> BottomButtons.setMode(button, mode), "Bottom button " + button);
+        }
+
+        /** Size of the player's opening and ending skip button, or hidden. */
+        private View skipButtonRow() {
+            return modeRow("오프닝·엔딩 스킵 버튼",
+                    new int[]{SkipButton.SMALL, SkipButton.SMALLER, SkipButton.SHOW, SkipButton.HIDE},
+                    SkipButton::getMode, SkipButton::describeMode, SkipButton::setMode, "Skip button");
+        }
+
+        /**
+         * A row showing the current mode; tapping it opens a list of {@code modes} (the default
+         * first). A choice applies right away.
+         *
+         * @param save returns false if the mode was not saved.
+         */
+        private View modeRow(String title, int[] modes, IntSupplier current, IntFunction<String> describe,
+                             IntPredicate save, String logName) {
             LinearLayout row = new LinearLayout(activity);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
@@ -1304,7 +1336,6 @@ final class PatchSettingsScreen {
             row.setMinimumHeight(dp(52));
             row.setBackground(ripple(false));
 
-            String title = "'" + BottomButtons.LABELS[button] + "' 버튼";
             row.addView(text(title, 16, palette.text, regular),
                     new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             TextView value = text("", 15, palette.textTertiary, regular);
@@ -1317,31 +1348,30 @@ final class PatchSettingsScreen {
             chevronParams.leftMargin = dp(4);
             row.addView(chevron, chevronParams);
 
-            Runnable refresh = () -> value.setText(BottomButtons.describeMode(BottomButtons.getMode(button)));
+            Runnable refresh = () -> value.setText(describe.apply(current.getAsInt()));
             refresh.run();
             refreshers.add(refresh);
-            row.setOnClickListener(v -> showBottomButtonDialog(button, title));
+            row.setOnClickListener(v -> showModeDialog(title, modes, current.getAsInt(), describe, save, logName));
             return row;
         }
 
-        private void showBottomButtonDialog(int button, String title) {
-            int[] values = {BottomButtons.ICON, BottomButtons.SHOW, BottomButtons.HIDE};
-            String[] labels = new String[values.length];
-            int current = BottomButtons.getMode(button);
+        private void showModeDialog(String title, int[] modes, int current, IntFunction<String> describe,
+                                    IntPredicate save, String logName) {
+            String[] labels = new String[modes.length];
             int checkedItem = 0;
-            for (int i = 0; i < values.length; i++) {
-                labels[i] = BottomButtons.describeMode(values[i]) + (i == 0 ? " (기본)" : "");
-                if (values[i] == current) checkedItem = i;
+            for (int i = 0; i < modes.length; i++) {
+                labels[i] = describe.apply(modes[i]) + (i == 0 ? " (기본)" : "");
+                if (modes[i] == current) checkedItem = i;
             }
             AlertDialog dialog = dialogBuilder()
                     .setTitle(title)
                     .setSingleChoiceItems(labels, checkedItem, (d, which) -> {
                         boolean saved = false;
                         try {
-                            saved = BottomButtons.setMode(button, values[which]);
-                            Utils.logInfo("Bottom button " + button + " = " + values[which] + (saved ? "" : " (not saved)"));
+                            saved = save.test(modes[which]);
+                            Utils.logInfo(logName + " = " + modes[which] + (saved ? "" : " (not saved)"));
                         } catch (Throwable ex) {
-                            Utils.logException("Failed to save bottom button mode", ex);
+                            Utils.logException("Failed to save " + logName + " mode", ex);
                         }
                         if (!saved) showSaveFailed();
                         refreshAll();

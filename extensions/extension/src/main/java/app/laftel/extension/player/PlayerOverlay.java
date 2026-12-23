@@ -95,6 +95,7 @@ public final class PlayerOverlay {
                     install(v);
                     BookmarkFloat.install(v);
                     BottomButtons.install(v);
+                    SkipButton.install(v);
                 }
 
                 @Override
@@ -102,12 +103,14 @@ public final class PlayerOverlay {
                     Host host = Host.find(v.getRootView());
                     if (host != null) host.update();
                     BookmarkFloat.update(v.getRootView());
+                    SkipButton.uninstall(v);
                 }
             });
             if (player.isAttachedToWindow()) {
                 install(player);
                 BookmarkFloat.install(player);
                 BottomButtons.install(player);
+                SkipButton.install(player);
             }
         } catch (Throwable ex) {
             Utils.logException("Player overlay: track failure", ex);
