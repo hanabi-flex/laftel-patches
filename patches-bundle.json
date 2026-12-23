@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-23T17:16:25",
-  "description": "## [1.4.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.3.0...v1.4.0-dev.1) (2026-12-23)\n\n### ✨ New Features\n\n* **Laftel - Opening and ending skip button:** 오프닝·엔딩 스킵 버튼을 작게 만들거나 숨기는 패치 추가 ([258fb72](https://github.com/hanabi-flex/laftel-patches/commit/258fb72169dfafa181604db6b694991f39c48b1c))\n* **Laftel:** Moment trim buttons와 Clone app을 뺀 모든 패치를 기본으로 켬 ([5c22ce2](https://github.com/hanabi-flex/laftel-patches/commit/5c22ce2527fb25e5a49e99e895f63d219438bf91))",
-  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.4.0-dev.1/patches-1.4.0-dev.1.mpp",
+  "created_at": "2026-12-23T18:51:20",
+  "description": "## [1.4.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0-dev.1...v1.4.0-dev.2) (2026-12-23)\n\n### 🐛 Bug Fixes\n\n* **Laftel - Playback bookmarks:** 세로 화면에서 켠 북마크 스위치가 가로 전체 화면에서 꺼진 것으로 보이던 문제 수정 ([97aa218](https://github.com/hanabi-flex/laftel-patches/commit/97aa218ef2994528c08f3cf1c4190707ab43be0d))\n* **Laftel - Playback speeds:** 재생 속도 목록에 넣을 수 있는 개수 안내를 실제와 맞게 수정 ([e304f41](https://github.com/hanabi-flex/laftel-patches/commit/e304f4103bdb4fe33c12250c461ebdd4b9b88cf4))\n* **Laftel - Subtitle button:** 가로 전체 화면 위쪽의 자막·북마크 스위치가 앱 아이콘과 높이가 어긋나던 문제 수정 ([0edfb83](https://github.com/hanabi-flex/laftel-patches/commit/0edfb83b03d4f28ee887e106578c6f9a077ab2b7))\n\n### 🚀 Updated App Support\n\n* **Laftel:** `3.126.0` 지원 추가 ([3a16dbf](https://github.com/hanabi-flex/laftel-patches/commit/3a16dbfdcf0fed2b0499ebd040674c12e45387d8))",
+  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.4.0-dev.2/patches-1.4.0-dev.2.mpp",
   "signature_download_url": "",
-  "version": "1.4.0-dev.1"
+  "version": "1.4.0-dev.2"
 }
