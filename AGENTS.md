@@ -16,7 +16,7 @@
 | 툴체인 | Gradle 9.9.4 wrapper, plugin `software.morphe.patches` 2.3.1, `morphe-patcher` 2.9.0, Morphe Desktop 2.7.0 |
 | 필수 환경 | **JDK 21**, **Android SDK** (`platforms;android-37.0`, `build-tools;36.0.0`). 확장 모듈이 AGP로 빌드되므로 SDK가 없으면 빌드 불가 |
 | 네임스페이스 | Gradle group / Kotlin 패키지 `app.laftel`, 확장 Java 패키지 `app.laftel.extension` |
-| 구현된 패치 | `Hide Loop`, `Patch settings`, `Library tab`, `Tab order`, `Playback speeds`, `Long press speed`, `Seek buttons`, `Quality and speed buttons`, `Subtitle button`, `Moment trim buttons`, `Playback bookmarks`, `Copy text`, `Player bottom buttons`, `Clone app` (모두 `default = false`). 내부 패치: CodePush 고정, 런타임 번들, 플레이어 오버레이 |
+| 구현된 패치 | `Hide Loop`, `Patch settings`, `Library tab`, `Tab order`, `Playback speeds`, `Long press speed`, `Seek buttons`, `Quality and speed buttons`, `Subtitle button`, `Moment trim buttons`, `Playback bookmarks`, `Copy text`, `Player bottom buttons`, `Opening and ending skip button`, `Clone app`. `Moment trim buttons`(실험적)와 `Clone app`만 `default = false`이고 나머지는 `default = true` (사용자 지정, 2026-12-24). 내부 패치: CodePush 고정, 런타임 번들, 플레이어 오버레이 |
 | 저장소 | https://github.com/hanabi-flex/laftel-patches (Public), 작업 브랜치 `dev` (§7.1) |
 
 대상 앱의 상세 프로파일은 [docs/analysis/laftel-3.124.0.md](docs/analysis/laftel-3.124.0.md)에 있습니다. 패치 작업 전에 반드시 읽으세요.
@@ -136,7 +136,7 @@
 - 내부 배관용 패치는 이름 없이 `patch { }`로 만들고 `dependsOn`으로만 끌어옵니다. UI에 표시되지 않습니다.
 - 확장 코드를 호출하는 패치는 반드시 `dependsOn(sharedExtensionPatch)`를 선언합니다. 이 패치가 `extensions/extension.mpe`를 병합하고 Context를 주입합니다.
 - 옵션 팩토리의 첫 인자는 `key`입니다. 예: `booleanOption(key = "...", default = true, title = "...")`. 문서 예제의 `name =`은 2.9.0에서 컴파일되지 않습니다.
-- 위험하거나 실험적인 패치, 부작용이 있는 패치는 `default = false`로 둡니다.
+- 위험하거나 실험적인 패치는 `default = false`로 두고, 그 밖의 패치는 `default = true`로 둡니다 (사용자 지정, 2026-12-24). CodePush 끄기는 대부분의 패치에 공통이므로 그것만으로 `false`로 두지 않습니다.
 - API 세부는 [docs/morphe-patcher-reference.md](docs/morphe-patcher-reference.md)를 참고하세요.
 
 ### 5.2 핑거프린트
