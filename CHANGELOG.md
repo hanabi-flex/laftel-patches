@@ -1,3 +1,10 @@
+## [1.4.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.3.0...v1.4.0-dev.1) (2026-12-23)
+
+### ✨ New Features
+
+* **Laftel - Opening and ending skip button:** 오프닝·엔딩 스킵 버튼을 작게 만들거나 숨기는 패치 추가 ([258fb72](https://github.com/hanabi-flex/laftel-patches/commit/258fb72169dfafa181604db6b694991f39c48b1c))
+* **Laftel:** Moment trim buttons와 Clone app을 뺀 모든 패치를 기본으로 켬 ([5c22ce2](https://github.com/hanabi-flex/laftel-patches/commit/5c22ce2527fb25e5a49e99e895f63d219438bf91))
+
 ## [1.3.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.2.0...v1.3.0) (2026-12-19)
 
 ### ✨ New Features
