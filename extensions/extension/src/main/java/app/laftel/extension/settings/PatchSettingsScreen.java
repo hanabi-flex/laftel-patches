@@ -58,6 +58,7 @@ import app.laftel.extension.player.SkipButton;
 import app.laftel.extension.moment.MomentTrim;
 import app.laftel.extension.player.SpeedBoost;
 import app.laftel.extension.player.SubtitleButton;
+import app.laftel.extension.shared.AppFeatures;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
 import app.laftel.extension.text.TextCopy;
@@ -486,7 +487,7 @@ final class PatchSettingsScreen {
                             + "버튼 자리는 그대로라 숨긴 버튼 자리는 비어 있고, 아이콘만 보이는 버튼은 아이콘 주변을 눌러도 동작합니다."));
                     player.addView(bottomButtonRow(BottomButtons.EPISODE));
                     player.addView(bottomButtonRow(BottomButtons.NEXT));
-                    player.addView(bottomButtonRow(BottomButtons.MOMENT));
+                    if (AppFeatures.hasMoments()) player.addView(bottomButtonRow(BottomButtons.MOMENT));
                 }
                 if (SkipButton.isAvailable()) {
                     player.addView(note("오프닝·엔딩 구간에서 플레이어 오른쪽 아래에 나타나는 '오프닝 스킵', '엔딩 스킵' 버튼을 "
@@ -560,12 +561,16 @@ final class PatchSettingsScreen {
                     Bookmarks.isButtonOn(), Bookmarks::setButtonOn));
             body.addView(instantSwitchRow("세로 화면 북마크 목록",
                     "세로 플레이어 화면의 에피소드 목록 아래에 이 에피소드의 북마크를 보여 줍니다. "
-                            + "누르면 그 위치로 이동하고, 길게 누르면 이동한 뒤 모먼트 만들기를 엽니다"
-                            + "(모먼트를 만들 수 없는 에피소드에서는 아무것도 하지 않습니다). ✕를 누르면 지웁니다.",
+                            + (AppFeatures.hasMoments()
+                            ? "누르면 그 위치로 이동하고, 길게 누르면 이동한 뒤 모먼트 만들기를 엽니다"
+                            + "(모먼트를 만들 수 없는 에피소드에서는 아무것도 하지 않습니다). "
+                            : "누르면 그 위치로 이동합니다. ") + "✕를 누르면 지웁니다.",
                     Bookmarks.isPortraitListOn(), Bookmarks::setPortraitListOn));
-            body.addView(instantSwitchRow("모먼트 만들기 화면에 표시",
-                    "모먼트 만들기 화면의 구간 막대 아래에 이 에피소드의 북마크 시간을 보여 줍니다(보기 전용).",
-                    Bookmarks.isMomentOn(), Bookmarks::setMomentOn));
+            if (AppFeatures.hasMoments()) {
+                body.addView(instantSwitchRow("모먼트 만들기 화면에 표시",
+                        "모먼트 만들기 화면의 구간 막대 아래에 이 에피소드의 북마크 시간을 보여 줍니다(보기 전용).",
+                        Bookmarks.isMomentOn(), Bookmarks::setMomentOn));
+            }
 
             TextView countView = text("", 15, palette.textTertiary, regular);
             LinearLayout countRow = new LinearLayout(activity);

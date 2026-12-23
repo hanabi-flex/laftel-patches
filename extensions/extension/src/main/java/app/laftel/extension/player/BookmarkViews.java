@@ -23,6 +23,7 @@ import android.widget.Toast;
 import java.lang.ref.WeakReference;
 import java.util.List;
 
+import app.laftel.extension.shared.AppFeatures;
 import app.laftel.extension.shared.SwitchDrawable;
 import app.laftel.extension.shared.Utils;
 
@@ -247,7 +248,8 @@ final class BookmarkViews {
             time.setPadding(dp(12), 0, dp(4), 0);
             time.setFontFeatureSettings("tnum");
             time.setBackground(new RippleDrawable(ColorStateList.valueOf(PageTheme.ripple(dark)), null, null));
-            time.setContentDescription("북마크 " + label + ". 누르면 이동, 길게 누르면 이동 후 모먼트 만들기");
+            time.setContentDescription("북마크 " + label + (AppFeatures.hasMoments()
+                    ? ". 누르면 이동, 길게 누르면 이동 후 모먼트 만들기" : ". 누르면 이동"));
             time.setOnClickListener(v -> {
                 try {
                     seek(player.get(), second, "bookmark tap");
@@ -255,24 +257,7 @@ final class BookmarkViews {
                     Utils.logException("Bookmark seek failure", ex);
                 }
             });
-            // The action sends a tap to the player, so it waits until this finger is lifted: a
-            // synthetic touch during a real gesture would take it over (review #1).
-            boolean[] pending = new boolean[1];
-            time.setOnLongClickListener(v -> {
-                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
-                pending[0] = true;
-                if (!v.isPressed()) runPending(v, pending, second); // Accessibility long click: no touch.
-                return true;
-            });
-            time.setOnTouchListener((v, event) -> {
-                int action = event.getActionMasked();
-                if (action == MotionEvent.ACTION_DOWN) {
-                    pending[0] = false;
-                } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && pending[0]) {
-                    v.post(() -> runPending(v, pending, second));
-                }
-                return false; // The view handles clicks and long clicks as usual.
-            });
+            if (AppFeatures.hasMoments()) addMomentLongPress(time, second);
             item.addView(time);
 
             TextView close = text(context, "✕");
@@ -296,6 +281,28 @@ final class BookmarkViews {
             });
             item.addView(close);
             return item;
+        }
+
+        /** Long press: seek there, then open the moment editor. */
+        private void addMomentLongPress(TextView time, int second) {
+            // The action sends a tap to the player, so it waits until this finger is lifted: a
+            // synthetic touch during a real gesture would take it over (review #1).
+            boolean[] pending = new boolean[1];
+            time.setOnLongClickListener(v -> {
+                v.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+                pending[0] = true;
+                if (!v.isPressed()) runPending(v, pending, second); // Accessibility long click: no touch.
+                return true;
+            });
+            time.setOnTouchListener((v, event) -> {
+                int action = event.getActionMasked();
+                if (action == MotionEvent.ACTION_DOWN) {
+                    pending[0] = false;
+                } else if ((action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) && pending[0]) {
+                    v.post(() -> runPending(v, pending, second));
+                }
+                return false; // The view handles clicks and long clicks as usual.
+            });
         }
 
         private void runPending(View v, boolean[] pending, int second) {

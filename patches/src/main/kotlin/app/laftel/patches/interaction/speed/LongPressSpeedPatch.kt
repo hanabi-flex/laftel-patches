@@ -43,6 +43,12 @@ private const val LONG_PRESS_ACCESS = "Lapp/laftel/extension/player/LongPressAcc
 private class BoostData(val window: String, val label: String)
 
 private val BOOST_DATA: Map<String, BoostData> = mapOf(
+    "3.126.0" to BoostData(
+        // Module factory #5310, abs 0x51ceca.
+        window = "8C 00 F4 01 00 00 39 03 04 00 8B 00 02 39 03 05 00",
+        // String s22958 "2배" at abs 0x3118bc.
+        label = "2E 00 32 00 30 BC 32 00 84 BD",
+    ),
     "3.124.0" to BoostData(
         // Module factory hasm 579784, abs 0x5254fc.
         window = "8C 00 F4 01 00 00 39 03 04 00 8B 00 02 39 03 05 00",

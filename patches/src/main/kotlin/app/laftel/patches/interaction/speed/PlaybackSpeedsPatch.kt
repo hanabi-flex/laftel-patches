@@ -32,6 +32,15 @@ private class SpeedListData(
 )
 
 private val SPEED_LIST_DATA: Map<String, SpeedListData> = mapOf(
+    // Module factory #5257 (abs 0x51ae87); buffer 186086 (abs 0x36170a). The offset no longer fits 16 bits,
+    // so the list is loaded with NewArrayWithBufferLong (08): size and count stay at bytes 6..9.
+    "3.126.0" to SpeedListData(
+        instruction = "37 02 03 01 08 01 07 00 07 00 E6 D6 02 00 37 02 04 01",
+        buffer = "32 00 00 00 00 00 00 E0 3F 00 00 00 00 00 00 E8 3F 71 01 00 00 00 33 00 00 00 00 00 00 F4 3F 00 " +
+            "00 00 00 00 00 F8 3F 00 00 00 00 00 00 FC 3F 71 02 00 00 00",
+        head = 4,
+        tail = 5,
+    ),
     // Module factory hasm 577983 (abs 0x523575); buffer 10441 (abs 0x3476ad).
     "3.124.0" to SpeedListData(
         instruction = "37 02 03 01 06 01 07 00 07 00 C9 28 37 02 04 01",
