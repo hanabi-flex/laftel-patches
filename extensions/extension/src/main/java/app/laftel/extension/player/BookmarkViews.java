@@ -50,6 +50,9 @@ final class BookmarkViews {
         view.setCompoundDrawablesWithIntrinsicBounds(null, null, track, null);
         view.setCompoundDrawablePadding(Math.round(6 * density));
         showSwitch(view, track);
+        // Run when the row is placed (MenuButtons.refreshLabels): the portrait switch changes the
+        // same setting while this view stays attached.
+        view.setTag((Runnable) () -> showSwitch(view, track));
         view.setAccessibilityDelegate(new View.AccessibilityDelegate() {
             @Override
             public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
