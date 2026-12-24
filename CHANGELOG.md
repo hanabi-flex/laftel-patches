@@ -8,8 +8,6 @@
 
 ### 🐛 Bug Fixes
 
-* **Laftel - Full screen chat:** 같이보기 전체 화면에서 채팅 패널이 표시되지 않는 문제 수정 ([1a37954](https://github.com/hanabi-flex/laftel-patches/commit/1a379543fde446fcd63ca6b5c8c39cd972898fe5))
-* **Laftel - Full screen chat:** 채팅이 전체 화면 나가기 버튼을 가리지 않게 하고 드래그·포커스 문제 수정 ([2fa1a84](https://github.com/hanabi-flex/laftel-patches/commit/2fa1a84e5300b6c2e95605fe826754411e84bed3))
 * **Laftel - Seek buttons:** 세로 플레이어의 이동 버튼과 북마크 줄이 사라지거나 보이지 않던 문제 수정 ([d1133e6](https://github.com/hanabi-flex/laftel-patches/commit/d1133e651f6e1334597050c77fac1dc0a0045de2))
 * **Laftel - Seek buttons:** 태블릿 에피소드 창 끝이 이동 버튼·북마크 띠에 가려지던 문제 수정 ([e472162](https://github.com/hanabi-flex/laftel-patches/commit/e47216225ecf7967d8d755cdafd2fd65f3f79caf))
 
