@@ -52,6 +52,7 @@ import app.laftel.extension.player.BookmarkBackup;
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.BottomButtons;
+import app.laftel.extension.player.FullScreenChat;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
 import app.laftel.extension.player.SkipButton;
@@ -496,6 +497,33 @@ final class PatchSettingsScreen {
                             + "라프텔 메뉴의 '오프닝/엔딩 자동스킵'은 그대로 동작합니다."));
                     player.addView(skipButtonRow());
                 }
+            }
+
+            // Premiere chat over the full screen player.
+            if (FullScreenChat.isAvailable()) {
+                LinearLayout chat = section(list, "전체 화면 채팅");
+                chat.addView(instantSwitchRow("채팅 표시",
+                        "같이보기를 가로 전체 화면으로 볼 때 영상 위에 채팅과 입력란을 보여 줍니다. "
+                                + "끄면 채팅 자리에 '채팅' 스위치만 남고, 그 스위치로 다시 켤 수 있습니다.",
+                        FullScreenChat.isShown(), FullScreenChat::setShown));
+                chat.addView(modeRow("글자 크기", FullScreenChat.FONT_SIZES, FullScreenChat::getFontSize,
+                        FullScreenChat::describeFontSize, FullScreenChat::setFontSize, "Full screen chat font"));
+                chat.addView(note("채팅 위쪽 막대(• • •)를 끌면 채팅을 옮기고, 막대 오른쪽 끝의 ◢를 끌면 "
+                        + "폭과 높이를 바꿉니다. 위치와 크기는 저장됩니다."));
+                chat.addView(linkRow("위치와 크기 초기화", () -> {
+                    boolean saved = false;
+                    try {
+                        saved = FullScreenChat.resetLayout();
+                        Utils.logInfo("Full screen chat layout reset" + (saved ? "" : " (not saved)"));
+                    } catch (Throwable ex) {
+                        Utils.logException("Failed to reset full screen chat layout", ex);
+                    }
+                    if (saved) {
+                        Toast.makeText(activity, "채팅 위치와 크기를 처음대로 돌렸습니다.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        showSaveFailed();
+                    }
+                }));
             }
 
             // Playback bookmarks.
