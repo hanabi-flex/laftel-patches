@@ -1,3 +1,9 @@
+## [1.5.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0...v1.5.0-dev.1) (2026-12-24)
+
+### ✨ New Features
+
+* **Laftel - Full screen chat:** 같이보기 가로 전체 화면에서 채팅을 보고 보낼 수 있는 실험적 패치 추가 ([7054a8e](https://github.com/hanabi-flex/laftel-patches/commit/7054a8e51c79ce3b8981ec9ada2a704cb1451d3a))
+
 ## [1.4.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.3.0...v1.4.0) (2026-12-24)
 
 ### ✨ New Features
