@@ -246,3 +246,9 @@
    - 가독성: 밝은 배경에서 패널, 태블릿의 글자 크기. 실기기에서 확인한 뒤 정합니다 (사용자 지정).
    - 앱이 입력을 막은 상태의 동작
    - 광고 배너 노출 로그
+
+## 6. 글자 크기 재검증에서 발견한 표시 회귀
+
+- `v1.5.0-dev.2`와 같은 코드의 3.126.0 빌드를 폰과 태블릿 에뮬레이터에 각각 덮어 설치했습니다. 2026-12-24 22:41 KST 전후에 두 기기 모두 같이보기 가로 전체 화면에서 채팅 원본 뷰를 찾았지만 패널을 그리지 못했습니다. 각 실행 폴더(`work/test/chat-ctrl-font-phone-run/`, `work/test/chat-ctrl-font-tablet-run/`)의 `shots/02-normal.png`와 `LaftelPatches` 로그에서 확인했습니다.
+- 반복 예외는 `FullScreenChat.Host.showRows()`에서 채팅 줄 높이를 재는 `TextView`에 두 번째 줄의 문자열을 넣을 때 발생했습니다. 한 번 측정한 뒤에는 `TextView.checkForRelayout()`가 `LayoutParams.width`를 읽는데, 이 뷰는 화면에 붙이지 않아 레이아웃 파라미터가 없었습니다. 표시용 줄과 같은 레이아웃 파라미터를 생성 시 지정했습니다.
+- 수정판은 `build.ps1`로 빌드했고, 3.126.0과 3.124.0 모두 기본 패치와 `Full screen chat`을 함께 `--validate`로 적용했습니다. 두 APK 모두 `check_apk.py`에서 오류·경고 0건이었습니다(`work/out/chat-handoff-fixed/`).

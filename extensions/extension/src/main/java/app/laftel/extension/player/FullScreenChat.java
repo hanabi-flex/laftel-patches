@@ -320,6 +320,9 @@ public final class FullScreenChat {
             }
             probe = new TextView(context);
             styleRow(probe);
+            // TextView checks its layout params when its text changes after measurement.
+            probe.setLayoutParams(new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             LinearLayout.LayoutParams panelParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
