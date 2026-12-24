@@ -96,6 +96,7 @@ public final class PlayerOverlay {
                     BookmarkFloat.install(v);
                     BottomButtons.install(v);
                     SkipButton.install(v);
+                    FullScreenChat.install(v);
                 }
 
                 @Override
@@ -111,6 +112,7 @@ public final class PlayerOverlay {
                 BookmarkFloat.install(player);
                 BottomButtons.install(player);
                 SkipButton.install(player);
+                FullScreenChat.install(player);
             }
         } catch (Throwable ex) {
             Utils.logException("Player overlay: track failure", ex);
@@ -1581,7 +1583,7 @@ public final class PlayerOverlay {
 
         /** The topmost view that paints something at window (x, y); (parentX, parentY) as in occupies. */
         private View hitTest(View view, int x, int y, float parentX, float parentY) {
-            if (view == layer || view.getTag() instanceof BookmarkFloat.Host
+            if (view == layer || view.getTag() instanceof BookmarkFloat.Host || view.getTag() instanceof FullScreenChat.Host
                     || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
             float left = view == root ? 0 : parentX + view.getLeft() + view.getTranslationX();
             float top = view == root ? 0 : parentY + view.getTop() + view.getTranslationY();

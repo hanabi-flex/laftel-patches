@@ -1,0 +1,772 @@
+package app.laftel.extension.player;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.Editable;
+import android.text.SpannableStringBuilder;
+import android.text.TextUtils;
+import android.text.TextWatcher;
+import android.text.style.ForegroundColorSpan;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.ViewTreeObserver;
+import android.view.WindowInsets;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.lang.ref.WeakReference;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+
+import app.laftel.extension.settings.PatchSettings;
+import app.laftel.extension.shared.Utils;
+
+/**
+ * PROTOTYPE (Full screen chat patch, 2026-12-24): the 같이보기 (premiere) chat over the full screen
+ * player.
+ *
+ * <p>The patch's bundle edit keeps the app's own chat (list and input) mounted in full screen, where
+ * it lies off-screen below the player. This layer shows the newest rows of that list and has an
+ * input field that copies its text into the app's own chat input. The keyboard's send key (or Enter)
+ * hands the editor action to the app's input, so the app's composer sends it with all its checks; this
+ * class makes no request of its own (findings 2026-12-24-premiere-fullscreen-chat.md).
+ *
+ * <p>Found by framework types only: the app's input is the {@link EditText} whose hint mentions
+ * "채팅"; the list is the nearest {@link ScrollView} around it.
+ */
+final class FullScreenChat {
+
+    /** Must match the patch name, which registers itself as applied. */
+    private static final String PATCH_NAME = "Full screen chat";
+    private static final String HINT_WORD = "채팅";
+    private static final int MAX_ROWS = 8;
+    private static final long TICK_MS = 500;
+    /** Tick while nothing is to be shown (no full screen premiere, app in the background). */
+    private static final long IDLE_TICK_MS = 1500;
+    private static final long SEARCH_AGAIN_MS = 3000;
+    /** One send per key press, even if the keyboard reports it twice. */
+    private static final long SEND_GAP_MS = 1500;
+
+    private static Boolean available;
+
+    private FullScreenChat() {
+    }
+
+    static boolean isAvailable() {
+        Boolean value = available;
+        if (value == null) {
+            value = PatchSettings.getAppliedPatchList().contains(PATCH_NAME);
+            available = value;
+        }
+        return value;
+    }
+
+    /** Sets up the layer of the player's window (once per window). */
+    static void install(View player) {
+        try {
+            if (!isAvailable()) return;
+            View root = player.getRootView();
+            View content = root.findViewById(android.R.id.content);
+            if (!(content instanceof ViewGroup)) return;
+            Host host = Host.find(root);
+            if (host == null) new Host((ViewGroup) content, root).tick();
+        } catch (Throwable ex) {
+            Utils.logException("Full screen chat: install failure", ex);
+        }
+    }
+
+    static final class Host {
+
+        private final View root;
+        private final ViewGroup content;
+        private final FrameLayout layer;
+        private final LinearLayout panel;
+        private final TextView[] rows = new TextView[MAX_ROWS];
+        private final String[] shownRows = new String[MAX_ROWS];
+        private final EditText input;
+        private final float density;
+        private final Handler handler = new Handler(Looper.getMainLooper());
+        private final Runnable tickRunnable = this::tick;
+        private final ViewTreeObserver.OnGlobalFocusChangeListener focusGuard;
+
+        private WeakReference<EditText> appInput = new WeakReference<>(null);
+        private WeakReference<ScrollView> appList = new WeakReference<>(null);
+        private boolean forwarding;
+        private boolean loggedShown;
+        private boolean loggedNoInput;
+        private int loggedRowCount = -1;
+        private int rowLimit = MAX_ROWS;
+        private Boolean loggedInverted;
+        private WeakReference<View> lastPlayer = new WeakReference<>(null);
+        private boolean imeWasShown;
+        private long inputSearchedAt;
+        private long listSearchedAt;
+        private String shownHint;
+
+        static Host find(View root) {
+            View content = root == null ? null : root.findViewById(android.R.id.content);
+            if (!(content instanceof ViewGroup)) return null;
+            ViewGroup group = (ViewGroup) content;
+            for (int i = group.getChildCount() - 1; i >= 0; i--) {
+                Object tag = group.getChildAt(i).getTag();
+                if (tag instanceof Host) return (Host) tag;
+            }
+            return null;
+        }
+
+        Host(ViewGroup content, View root) {
+            this.root = root;
+            this.content = content;
+            Context context = content.getContext();
+            density = context.getResources().getDisplayMetrics().density;
+
+            layer = new FrameLayout(context);
+            layer.setTag(this);
+            layer.setClickable(false);
+            layer.setFocusable(false);
+            layer.setVisibility(View.GONE);
+
+            panel = new LinearLayout(context);
+            panel.setOrientation(LinearLayout.VERTICAL);
+            panel.setGravity(Gravity.BOTTOM);
+            panel.setClickable(false);
+            panel.setFocusable(false);
+            int pad = dp(8);
+            panel.setPadding(pad, pad / 2, pad, pad / 2);
+            panel.setBackground(rounded(0x66000000));
+            for (int i = 0; i < MAX_ROWS; i++) {
+                TextView row = new TextView(context);
+                row.setTextColor(Color.WHITE);
+                row.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+                row.setShadowLayer(3f, 0f, 1f, 0xCC000000);
+                row.setMaxLines(2);
+                row.setEllipsize(TextUtils.TruncateAt.END);
+                row.setPadding(0, dp(1), 0, dp(1));
+                row.setVisibility(View.GONE);
+                rows[i] = row;
+                panel.addView(row, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            }
+            // Bottom-anchored by layout: a row change that makes the panel taller grows it upwards in
+            // the same layout pass, never over the input (chat-overlay-3 D8).
+            layer.addView(panel, new FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.BOTTOM | Gravity.START));
+
+            input = new EditText(context);
+            input.setSingleLine(true);
+            input.setHint("채팅 입력");
+            input.setHintTextColor(0xB3FFFFFF);
+            input.setTextColor(Color.WHITE);
+            input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            input.setBackground(rounded(0x99000000));
+            input.setPadding(dp(12), dp(8), dp(12), dp(8));
+            // A send key, and no full screen extract editor in landscape.
+            input.setImeOptions(EditorInfo.IME_ACTION_SEND | EditorInfo.IME_FLAG_NO_EXTRACT_UI
+                    | EditorInfo.IME_FLAG_NO_FULLSCREEN);
+            input.setOnEditorActionListener((v, actionId, event) -> {
+                // Key events (hardware Enter) come through the key listener below.
+                if (event == null) send();
+                return true;
+            });
+            // Focus must never move to the app's off-screen chat input. Keys that move focus are
+            // eaten; Enter sends through the app (see send()); focus moves stay here.
+            input.setId(View.generateViewId());
+            input.setNextFocusForwardId(input.getId());
+            input.setNextFocusUpId(input.getId());
+            input.setNextFocusDownId(input.getId());
+            input.setNextFocusLeftId(input.getId());
+            input.setNextFocusRightId(input.getId());
+            input.setOnKeyListener((v, keyCode, event) -> {
+                if (!isTrappedKey(keyCode)) return false;
+                if ((keyCode == KeyEvent.KEYCODE_ENTER || keyCode == KeyEvent.KEYCODE_NUMPAD_ENTER)
+                        && event.getAction() == KeyEvent.ACTION_UP) {
+                    send();
+                }
+                return true;
+            });
+            input.addTextChangedListener(new TextWatcher() {
+                @Override
+                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+                }
+
+                @Override
+                public void onTextChanged(CharSequence s, int start, int before, int count) {
+                }
+
+                @Override
+                public void afterTextChanged(Editable s) {
+                    try {
+                        if (!forwarding) forward(s.toString());
+                    } catch (Throwable ex) {
+                        Utils.logException("Full screen chat: forward failure", ex);
+                    }
+                }
+            });
+            layer.addView(input, new FrameLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT,
+                    Gravity.TOP | Gravity.START));
+
+            content.addView(layer, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            focusGuard = this::onGlobalFocusChanged;
+            root.getViewTreeObserver().addOnGlobalFocusChangeListener(focusGuard);
+            Utils.logInfo("Full screen chat installed");
+        }
+
+        private int dp(float value) {
+            return Math.round(value * density);
+        }
+
+        private GradientDrawable rounded(int color) {
+            GradientDrawable drawable = new GradientDrawable();
+            drawable.setColor(color);
+            drawable.setCornerRadius(dp(10));
+            return drawable;
+        }
+
+        void tick() {
+            handler.removeCallbacks(tickRunnable);
+            try {
+                if (layer.getParent() != content || !root.isAttachedToWindow()) {
+                    dispose();
+                    return;
+                }
+                if (root.getWindowVisibility() != View.VISIBLE) {
+                    hide();
+                } else {
+                    update();
+                }
+                releaseAppFocus();
+            } catch (Throwable ex) {
+                Utils.logException("Full screen chat: update failure", ex);
+                hide();
+            }
+            boolean busy = layer.getVisibility() == View.VISIBLE
+                    || (root.getWidth() > root.getHeight() && root.getWindowVisibility() == View.VISIBLE);
+            handler.postDelayed(tickRunnable, busy ? TICK_MS : IDLE_TICK_MS);
+        }
+
+        private void dispose() {
+            hide();
+            handler.removeCallbacks(tickRunnable);
+            root.getViewTreeObserver().removeOnGlobalFocusChangeListener(focusGuard);
+            ViewGroup parent = (ViewGroup) layer.getParent();
+            if (parent != null) parent.removeView(layer);
+        }
+
+        /** Keys that would move focus out of our input or submit it. */
+        private static boolean isTrappedKey(int keyCode) {
+            switch (keyCode) {
+                case KeyEvent.KEYCODE_TAB:
+                case KeyEvent.KEYCODE_ENTER:
+                case KeyEvent.KEYCODE_NUMPAD_ENTER:
+                case KeyEvent.KEYCODE_DPAD_UP:
+                case KeyEvent.KEYCODE_DPAD_DOWN:
+                case KeyEvent.KEYCODE_DPAD_CENTER:
+                case KeyEvent.KEYCODE_NAVIGATE_NEXT:
+                case KeyEvent.KEYCODE_NAVIGATE_PREVIOUS:
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        /** The app's off-screen chat input must not hold focus while the chat is mounted in full screen. */
+        private void onGlobalFocusChanged(View oldFocus, View newFocus) {
+            try {
+                if (isAppChatInput(newFocus) && PlayerOverlay.Host.findFullScreenPlayer(root) != null) {
+                    takeFocusFromApp(newFocus);
+                }
+            } catch (Throwable ex) {
+                Utils.logException("Full screen chat: focus guard failure", ex);
+            }
+        }
+
+        /**
+         * Takes focus (and the keyboard) away from the app's chat input while a full screen player is
+         * shown: it is off-screen then, and Enter there would send. Found by what it is, not by the
+         * cached view, so it also works before the overlay has found it (for example when the input
+         * had focus in portrait and the screen turned to full screen).
+         */
+        private void releaseAppFocus() {
+            View focused = root.findFocus();
+            if (isAppChatInput(focused) && PlayerOverlay.Host.findFullScreenPlayer(root) != null) {
+                takeFocusFromApp(focused);
+            }
+        }
+
+        private void takeFocusFromApp(View app) {
+            InputMethodManager imm = (InputMethodManager) app.getContext()
+                    .getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (imm != null) imm.hideSoftInputFromWindow(app.getWindowToken(), 0);
+            app.clearFocus();
+            Utils.logDebug("Full screen chat: took focus away from the app's hidden chat input");
+        }
+
+        /** An app EditText (not ours) for chat, known by its hint or description. */
+        private boolean isAppChatInput(View view) {
+            if (!(view instanceof EditText) || view == input) return false;
+            for (View v = view; v != null; v = v.getParent() instanceof View ? (View) v.getParent() : null) {
+                if (v == layer) return false;
+            }
+            CharSequence hint = ((EditText) view).getHint();
+            CharSequence description = view.getContentDescription();
+            return (hint != null && hint.toString().contains(HINT_WORD))
+                    || (description != null && description.toString().contains(HINT_WORD));
+        }
+
+        private void update() {
+            View player = PlayerOverlay.Host.findFullScreenPlayer(root);
+            View last = lastPlayer.get();
+            if (player == null && input.hasFocus() && last != null && last.isAttachedToWindow()
+                    && last.getRootView() == root && root.getWidth() > root.getHeight()) {
+                // The window may shrink for the keyboard (adjustResize without edge-to-edge, older
+                // Android): the player no longer fills it, but it is still the full screen player.
+                player = last;
+            }
+            if (player == null || !(player instanceof PlayerAccess)
+                    || ((PlayerAccess) player).patch_hasOsMediaControls()
+                    || AppMenu.isKnownDrawerOpen(root) || isInPictureInPicture()) {
+                hide();
+                return;
+            }
+            lastPlayer = new WeakReference<>(player);
+            EditText app = findAppInput();
+            if (app == null) {
+                if (!loggedNoInput) {
+                    loggedNoInput = true;
+                    Utils.logDebug("Full screen chat: no chat input in the full screen premiere");
+                }
+                hide();
+                return;
+            }
+            if (PlayerOverlay.needsFront(content, layer)) layer.bringToFront();
+            place();
+            showRows(findAppList(app));
+            syncState(app);
+            if (!input.hasFocus()) syncFromApp(app);
+            if (layer.getVisibility() != View.VISIBLE) {
+                layer.setVisibility(View.VISIBLE);
+                if (!loggedShown) {
+                    loggedShown = true;
+                    Utils.logDebug("Full screen chat shown");
+                }
+            }
+        }
+
+        private void hide() {
+            if (layer.getVisibility() == View.GONE) return;
+            boolean hadFocus = input.hasFocus();
+            if (hadFocus) {
+                InputMethodManager imm = (InputMethodManager) input.getContext()
+                        .getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+            }
+            // Gone first, so a focus search after clearFocus cannot land on our input again.
+            layer.setVisibility(View.GONE);
+            if (hadFocus && input.hasFocus()) input.clearFocus();
+            imeWasShown = false;
+            releaseAppFocus();
+        }
+
+        private boolean isInPictureInPicture() {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false;
+            android.app.Activity activity = PlayerOverlay.activityOf(content.getContext());
+            return activity != null && activity.isInPictureInPictureMode();
+        }
+
+        /** Our input follows the app's: disabled while the app does not take chat, with the app's hint. */
+        private void syncState(EditText app) {
+            boolean enabled = app.isEnabled();
+            if (input.isEnabled() != enabled) {
+                input.setEnabled(enabled);
+                if (!enabled && input.hasFocus()) {
+                    InputMethodManager imm = (InputMethodManager) input.getContext()
+                            .getSystemService(Context.INPUT_METHOD_SERVICE);
+                    if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
+                    input.clearFocus();
+                }
+            }
+            CharSequence appHint = app.getHint();
+            String hint = appHint == null ? "" : appHint.toString();
+            if (!hint.equals(shownHint)) {
+                shownHint = hint;
+                input.setHint(hint);
+            }
+        }
+
+        /** Panel and input on the left, the input above the keyboard when it is open. */
+        private void place() {
+            int width = root.getWidth();
+            int height = root.getHeight();
+            int[] layerAt = new int[2];
+            layer.getLocationInWindow(layerAt);
+            // At most 360dp: on a tablet 36% of the width runs into the video's subtitles (chat-overlay-tab-1).
+            int boxWidth = Math.min(Math.round(width * 0.36f), dp(360));
+            int left = dp(16) - layerAt[0];
+            int inputHeight = input.getHeight() > 0 ? input.getHeight() : dp(40);
+            int ime = imeBottom();
+            // Window coordinates: above the keyboard, and inside the layer when the window was
+            // resized for the keyboard (then the inset and the resize must not add up).
+            int layerBottom = layerAt[1] + (layer.getHeight() > 0 ? layer.getHeight() : height);
+            int inputBottom = Math.min(height - dp(52), Math.min(layerBottom, height - ime) - dp(8));
+            int inputTop = inputBottom - inputHeight - layerAt[1];
+            boolean imeShown = ime > dp(80);
+            if (imeWasShown && !imeShown && input.hasFocus()) input.clearFocus();
+            imeWasShown = imeShown && input.hasFocus();
+
+            setWidth(input, boxWidth);
+            input.setTranslationX(left);
+            input.setTranslationY(inputTop);
+
+            setWidth(panel, boxWidth);
+            // As many rows as fit between the top margin and the input (few while the keyboard is open).
+            int panelBottom = inputTop - dp(6);
+            int room = Math.min(panelBottom - (dp(48) - layerAt[1]), Math.round(height * 0.45f))
+                    - panel.getPaddingTop() - panel.getPaddingBottom();
+            int rowHeight = rows[0].getHeight() > 0 ? rows[0].getHeight() : dp(22);
+            rowLimit = Math.max(0, Math.min(MAX_ROWS, room / Math.max(1, rowHeight)));
+            panel.setTranslationX(left);
+            int layerHeight = layer.getHeight() > 0 ? layer.getHeight() : height;
+            setBottomMargin(panel, Math.max(0, layerHeight - panelBottom));
+        }
+
+        private void setBottomMargin(View view, int margin) {
+            FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) view.getLayoutParams();
+            if (params.bottomMargin != margin) {
+                params.bottomMargin = margin;
+                view.setLayoutParams(params);
+            }
+        }
+
+        private void setWidth(View view, int width) {
+            ViewGroup.LayoutParams params = view.getLayoutParams();
+            if (params.width != width) {
+                params.width = width;
+                view.setLayoutParams(params);
+            }
+        }
+
+        private int imeBottom() {
+            WindowInsets insets = root.getRootWindowInsets();
+            if (insets == null) return 0;
+            if (Build.VERSION.SDK_INT >= 30) return insets.getInsets(WindowInsets.Type.ime()).bottom;
+            // API 24-29 (3.124.0): the system window inset includes the keyboard.
+            return insets.getSystemWindowInsetBottom();
+        }
+
+        // ---- the app's chat ----
+
+        private EditText findAppInput() {
+            EditText cached = appInput.get();
+            if (cached != null && cached.isAttachedToWindow() && cached.getRootView() == root) return cached;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (cached == null && inputSearchedAt != 0 && now - inputSearchedAt < SEARCH_AGAIN_MS) return null;
+            inputSearchedAt = now;
+            EditText found = findInput(root);
+            appInput = new WeakReference<>(found);
+            appList = new WeakReference<>(null);
+            if (found != null) Utils.logDebug("Full screen chat: found the app's chat input");
+            return found;
+        }
+
+        private EditText findInput(View view) {
+            if (view == layer) return null;
+            if (view instanceof EditText) {
+                CharSequence hint = ((EditText) view).getHint();
+                CharSequence description = view.getContentDescription();
+                if ((hint != null && hint.toString().contains(HINT_WORD))
+                        || (description != null && description.toString().contains(HINT_WORD))) {
+                    return (EditText) view;
+                }
+                return null;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) {
+                    EditText found = findInput(group.getChildAt(i));
+                    if (found != null) return found;
+                }
+            }
+            return null;
+        }
+
+        /** The nearest ScrollView in the ancestors' subtrees of the app's input. */
+        private ScrollView findAppList(EditText app) {
+            ScrollView cached = appList.get();
+            if (cached != null && cached.isAttachedToWindow()) return cached;
+            long now = android.os.SystemClock.uptimeMillis();
+            if (listSearchedAt != 0 && now - listSearchedAt < SEARCH_AGAIN_MS) return null;
+            listSearchedAt = now;
+            // At the nearest ancestor level that has any, the ScrollView with the most rows.
+            ScrollView found = null;
+            View child = app;
+            for (int level = 0; level < 12 && found == null; level++) {
+                if (!(child.getParent() instanceof ViewGroup)) break;
+                ViewGroup parent = (ViewGroup) child.getParent();
+                List<ScrollView> candidates = new ArrayList<>();
+                for (int i = 0; i < parent.getChildCount(); i++) {
+                    View sibling = parent.getChildAt(i);
+                    if (sibling != child) collectScrollViews(sibling, candidates);
+                }
+                for (ScrollView candidate : candidates) {
+                    if (found == null || score(candidate) > score(found)) found = candidate;
+                }
+                child = parent;
+            }
+            // A list without rows yet may be the wrong one: search again later.
+            if (found != null && rowCount(found) > 0) {
+                appList = new WeakReference<>(found);
+                Utils.logDebug("Full screen chat: found the app's chat list");
+            }
+            return found;
+        }
+
+        private void collectScrollViews(View view, List<ScrollView> out) {
+            if (view == layer) return;
+            if (view instanceof ScrollView) {
+                out.add((ScrollView) view);
+                return;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) collectScrollViews(group.getChildAt(i), out);
+            }
+        }
+
+        /** The chat list is the inverted one; among equals, the one with the most rows. */
+        private static long score(ScrollView list) {
+            boolean inverted = list.getChildCount() > 0 && isFlipped(list.getChildAt(0));
+            return (inverted ? 1L << 32 : 0L) + rowCount(list);
+        }
+
+        private static int rowCount(ScrollView list) {
+            if (list.getChildCount() == 0 || !(list.getChildAt(0) instanceof ViewGroup)) return 0;
+            return ((ViewGroup) list.getChildAt(0)).getChildCount();
+        }
+
+        /** Shows the newest rows (lowest on the list) of the app's chat list. */
+        private void showRows(ScrollView list) {
+            List<View> found = new ArrayList<>();
+            if (list != null && list.getChildCount() > 0 && list.getChildAt(0) instanceof ViewGroup) {
+                ViewGroup items = (ViewGroup) list.getChildAt(0);
+                for (int i = 0; i < items.getChildCount(); i++) {
+                    View item = items.getChildAt(i);
+                    if (item.getVisibility() == View.VISIBLE && item.getHeight() > 0) found.add(item);
+                }
+                Collections.sort(found, (a, b) -> Integer.compare(a.getTop(), b.getTop()));
+                // An inverted list (RN `inverted`: scaleY -1) has its newest row at the top of its
+                // content, drawn at the bottom (chat-overlay-2 D6). Order the rows oldest first.
+                boolean inverted = isFlipped(items);
+                if (inverted) Collections.reverse(found);
+                if (loggedInverted == null || loggedInverted != inverted) {
+                    loggedInverted = inverted;
+                    Utils.logDebug("Full screen chat: the app's list is " + (inverted ? "inverted" : "not inverted"));
+                }
+            }
+            if (found.size() != loggedRowCount && (loggedRowCount <= 0 || found.isEmpty())) {
+                loggedRowCount = found.size();
+                Utils.logDebug("Full screen chat: " + found.size() + " rows in the app's list");
+            }
+            // The newest non-empty rows, shown oldest first.
+            List<CharSequence> texts = new ArrayList<>();
+            for (int i = found.size() - 1; i >= 0 && texts.size() < rowLimit; i--) {
+                CharSequence text = rowText(found.get(i));
+                if (text.length() > 0) texts.add(0, text);
+            }
+            int shown = 0;
+            for (CharSequence text : texts) {
+                TextView row = rows[shown];
+                String key = text.toString();
+                if (!key.equals(shownRows[shown])) {
+                    shownRows[shown] = key;
+                    row.setText(text);
+                }
+                if (row.getVisibility() != View.VISIBLE) row.setVisibility(View.VISIBLE);
+                shown++;
+            }
+            for (int i = shown; i < MAX_ROWS; i++) {
+                shownRows[i] = null;
+                if (rows[i].getVisibility() != View.GONE) rows[i].setVisibility(View.GONE);
+            }
+            panel.setVisibility(shown > 0 ? View.VISIBLE : View.INVISIBLE);
+        }
+
+        /**
+         * The texts of a row's TextViews, in order, keeping their spans (nickname colors) except dark
+         * text colors made for the app's light page (chat-overlay-1 D3).
+         */
+        private static CharSequence rowText(View row) {
+            SpannableStringBuilder out = new SpannableStringBuilder();
+            appendTexts(row, out);
+            for (ForegroundColorSpan span : out.getSpans(0, out.length(), ForegroundColorSpan.class)) {
+                if (isDark(span.getForegroundColor())) out.removeSpan(span);
+            }
+            // Inline views (ReplacementSpan: badge icons, the gap after the nickname) draw nothing here.
+            // Each becomes one space, so a leading badge leaves no indent (chat-overlay-3 D5) and the
+            // nickname keeps its gap to the message (chat-overlay-4 D9).
+            android.text.style.ReplacementSpan[] images =
+                    out.getSpans(0, out.length(), android.text.style.ReplacementSpan.class);
+            java.util.Arrays.sort(images, (a, b) -> Integer.compare(out.getSpanStart(b), out.getSpanStart(a)));
+            for (android.text.style.ReplacementSpan image : images) {
+                int start = out.getSpanStart(image);
+                int end = out.getSpanEnd(image);
+                out.removeSpan(image);
+                if (start >= 0 && end > start) out.replace(start, end, " ");
+            }
+            int lead = 0;
+            while (lead < out.length() && isBlank(out.charAt(lead))) lead++;
+            if (lead > 0) out.delete(0, lead);
+            return out;
+        }
+
+        private static boolean isBlankText(CharSequence text) {
+            if (text instanceof android.text.Spanned && ((android.text.Spanned) text).getSpans(0, text.length(),
+                    android.text.style.ReplacementSpan.class).length > 0) {
+                // Only an image: nothing to show. Text with an image keeps its text.
+                for (int i = 0; i < text.length(); i++) {
+                    if (!isBlank(text.charAt(i)) && ((android.text.Spanned) text).getSpans(i, i + 1,
+                            android.text.style.ReplacementSpan.class).length == 0) return false;
+                }
+                return true;
+            }
+            for (int i = 0; i < text.length(); i++) if (!isBlank(text.charAt(i))) return false;
+            return true;
+        }
+
+        private static boolean isBlank(char c) {
+            return Character.isWhitespace(c) || Character.isSpaceChar(c) || c == '\uFFFC' || c == '\u200B';
+        }
+
+        /** Whether the view is drawn upside down by itself or a near ancestor (an odd number of flips). */
+        private static boolean isFlipped(View view) {
+            boolean flipped = false;
+            View current = view;
+            for (int level = 0; level < 5 && current != null; level++) {
+                if (current.getScaleY() < 0) flipped = !flipped;
+                current = current.getParent() instanceof View ? (View) current.getParent() : null;
+            }
+            return flipped;
+        }
+
+        /** Grey-to-black text colors made for the light page; colored nicknames are kept (chat-overlay-3 D7). */
+        private static boolean isDark(int color) {
+            int r = Color.red(color), g = Color.green(color), b = Color.blue(color);
+            int spread = Math.max(r, Math.max(g, b)) - Math.min(r, Math.min(g, b));
+            double luminance = 0.299 * r + 0.587 * g + 0.114 * b;
+            return spread < 48 && luminance < 150;
+        }
+
+        private static void appendTexts(View view, SpannableStringBuilder out) {
+            if (view.getVisibility() != View.VISIBLE) return;
+            if (view instanceof TextView) {
+                CharSequence text = ((TextView) view).getText();
+                if (text != null && !isBlankText(text)) {
+                    if (out.length() > 0) out.append("  ");
+                    out.append(text);
+                }
+                return;
+            }
+            if (view instanceof ViewGroup) {
+                ViewGroup group = (ViewGroup) view;
+                for (int i = 0; i < group.getChildCount(); i++) appendTexts(group.getChildAt(i), out);
+            }
+        }
+
+        /** Copies our text into the app's chat input. JS reads it from there; sending is {@link #send()}. */
+        private void forward(String text) {
+            EditText app = findAppInput();
+            if (app == null) {
+                Utils.logDebug("Full screen chat: no app input to forward to");
+                return;
+            }
+            if (!app.isEnabled()) {
+                Utils.logDebug("Full screen chat: the app does not take chat now, not forwarded");
+                return;
+            }
+            String clean = text.replace('\r', ' ').replace('\n', ' ');
+            if (!clean.contentEquals(app.getText())) {
+                app.setText(clean);
+                app.setSelection(app.getText().length());
+            }
+            // The app may have changed it (length limit): show what it holds.
+            if (!app.getText().toString().contentEquals(input.getText())) syncFromApp(app);
+            Utils.logDebug("Full screen chat: forwarded " + text.length() + " chars, app input has "
+                    + app.getText().length());
+        }
+
+        /** Shows what the app's input already holds (typed on the portrait page, or cleared by JS). */
+        private long sentAt;
+
+        /**
+         * Sends what was typed the way the app does on its own keyboard's send key: the app's chat
+         * input (holding our text) gets the editor action, and the app's composer sends it
+         * (onSubmitEditing, the same handler as its send button), with all of the app's checks
+         * (login, block, cooldown, words, length). No request of our own.
+         */
+        private void send() {
+            try {
+                long now = android.os.SystemClock.uptimeMillis();
+                if (now - sentAt < SEND_GAP_MS) return;
+                String text = input.getText().toString().trim();
+                EditText app = findAppInput();
+                if (text.isEmpty() || app == null || !app.isEnabled()
+                        || layer.getVisibility() != View.VISIBLE) {
+                    Utils.logDebug("Full screen chat: nothing to send");
+                    return;
+                }
+                forward(input.getText().toString());
+                if (!app.getText().toString().trim().equals(text)) {
+                    Utils.logDebug("Full screen chat: the app's input differs, not sent");
+                    return;
+                }
+                sentAt = now;
+                app.onEditorAction(EditorInfo.IME_ACTION_SEND);
+                Utils.logDebug("Full screen chat: sent through the app's input (" + text.length() + " chars)");
+                // The app clears its input once the message is accepted; follow it.
+                handler.postDelayed(() -> {
+                    try {
+                        EditText current = appInput.get();
+                        if (current != null && current.getText().length() == 0) {
+                            forwarding = true;
+                            try {
+                                input.setText("");
+                            } finally {
+                                forwarding = false;
+                            }
+                            Utils.logDebug("Full screen chat: the app cleared its input after sending");
+                        }
+                    } catch (Throwable ex) {
+                        Utils.logException("Full screen chat: after send failure", ex);
+                    }
+                }, 800);
+            } catch (Throwable ex) {
+                Utils.logException("Full screen chat: send failure", ex);
+            }
+        }
+
+        private void syncFromApp(EditText app) {
+            CharSequence text = app.getText();
+            if (text == null || text.toString().contentEquals(input.getText())) return;
+            forwarding = true;
+            try {
+                input.setText(text.toString());
+                input.setSelection(input.getText().length());
+            } finally {
+                forwarding = false;
+            }
+        }
+    }
+}
