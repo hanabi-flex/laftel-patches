@@ -52,6 +52,7 @@ import app.laftel.extension.player.BookmarkBackup;
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.PlaybackSpeeds;
 import app.laftel.extension.player.BottomButtons;
+import app.laftel.extension.player.CommentTimestamps;
 import app.laftel.extension.player.FullScreenChat;
 import app.laftel.extension.player.MenuButtons;
 import app.laftel.extension.player.SeekButtons;
@@ -533,6 +534,32 @@ final class PatchSettingsScreen {
             // Playback bookmarks.
             if (Bookmarks.isAvailable()) {
                 buildBookmarkSection(section(list, "재생 위치 북마크"));
+            }
+
+            // Times in comments.
+            if (CommentTimestamps.isAvailable()) {
+                LinearLayout comment = section(list, "댓글에 시간 넣기");
+                comment.addView(instantSwitchRow("댓글 시간 도구",
+                        "플레이어 화면에서 댓글이나 답글을 입력하는 동안 작은 도구 창을 띄웁니다. "
+                                + "'현재' 버튼을 누르면 지금 재생 시점이 댓글에 '12:34'처럼 들어갑니다. "
+                                + (Bookmarks.isAvailable() ? "아래의 북마크를 누르면 그 시간이 들어갑니다. " : "")
+                                + "1초(s)·1프레임(f) 이동 버튼으로 장면을 맞출 수 있습니다. "
+                                + "위쪽 막대(• • •)를 끌면 원하는 곳으로 옮깁니다.",
+                        CommentTimestamps.isOn(), CommentTimestamps::setOn));
+                comment.addView(linkRow("위치 초기화", () -> {
+                    boolean saved = false;
+                    try {
+                        saved = CommentTimestamps.resetPlace();
+                        Utils.logInfo("Comment timestamps place reset" + (saved ? "" : " (not saved)"));
+                    } catch (Throwable ex) {
+                        Utils.logException("Failed to reset the comment timestamps place", ex);
+                    }
+                    if (saved) {
+                        Toast.makeText(activity, "도구 창 위치를 처음대로 돌렸습니다.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        showSaveFailed();
+                    }
+                }));
             }
 
             // Moment editor buttons.

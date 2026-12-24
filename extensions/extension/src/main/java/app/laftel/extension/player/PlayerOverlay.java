@@ -97,6 +97,7 @@ public final class PlayerOverlay {
                     BottomButtons.install(v);
                     SkipButton.install(v);
                     FullScreenChat.install(v);
+                    CommentTimestamps.install(v);
                 }
 
                 @Override
@@ -113,6 +114,7 @@ public final class PlayerOverlay {
                 BottomButtons.install(player);
                 SkipButton.install(player);
                 FullScreenChat.install(player);
+                CommentTimestamps.install(player);
             }
         } catch (Throwable ex) {
             Utils.logException("Player overlay: track failure", ex);
@@ -1514,8 +1516,25 @@ public final class PlayerOverlay {
             return isCovered(scroll, width / 4, y) || isCovered(scroll, width * 3 / 4, y);
         }
 
+        /**
+         * Whether something (the ⋮ sheet or drawer, their dim, a dialog) is drawn over most of the view.
+         * Static: the overlay itself exists only with the patches that add something to it.
+         */
+        static boolean isViewCovered(View root, View view) {
+            if (!view.isAttachedToWindow() || view.getWidth() == 0) return false;
+            int[] at = new int[2];
+            view.getLocationInWindow(at);
+            int y = at[1] + view.getHeight() / 2;
+            return isCovered(root, view, at[0] + view.getWidth() / 4, y)
+                    && isCovered(root, view, at[0] + view.getWidth() * 3 / 4, y);
+        }
+
         private boolean isCovered(View page, int x, int y) {
-            View hit = hitTest(root, x, y, 0, 0);
+            return isCovered(root, page, x, y);
+        }
+
+        private static boolean isCovered(View root, View page, int x, int y) {
+            View hit = hitTest(root, root, x, y, 0, 0);
             if (hit == null || isDescendant(hit, page) || isDescendant(page, hit)) return false;
             // Lowest common ancestor and the two branches below it.
             View pageBranch = page;
@@ -1582,8 +1601,9 @@ public final class PlayerOverlay {
         }
 
         /** The topmost view that paints something at window (x, y); (parentX, parentY) as in occupies. */
-        private View hitTest(View view, int x, int y, float parentX, float parentY) {
-            if (view == layer || view.getTag() instanceof BookmarkFloat.Host || view.getTag() instanceof FullScreenChat.Host
+        private static View hitTest(View root, View view, int x, int y, float parentX, float parentY) {
+            if (view.getTag() instanceof Host || view.getTag() instanceof BookmarkFloat.Host || view.getTag() instanceof FullScreenChat.Host
+                    || view.getTag() instanceof CommentTimestamps.Host
                     || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
             float left = view == root ? 0 : parentX + view.getLeft() + view.getTranslationX();
             float top = view == root ? 0 : parentY + view.getTop() + view.getTranslationY();
@@ -1594,7 +1614,7 @@ public final class PlayerOverlay {
                 float childY = top - view.getScrollY();
                 int[] order = drawingOrder(group);
                 for (int position = order.length - 1; position >= 0; position--) {
-                    View hit = hitTest(group.getChildAt(order[position]), x, y, childX, childY);
+                    View hit = hitTest(root, group.getChildAt(order[position]), x, y, childX, childY);
                     if (hit != null) return hit;
                 }
             }
