@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-24T17:25:57",
-  "description": "## [1.5.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.4...v1.5.0-dev.5) (2026-12-24)\n\n### ✨ New Features\n\n* **Laftel - Comment timestamps:** 댓글 입력 중 현재 재생 시점과 북마크 시간을 넣는 도구 창 추가 ([f324baf](https://github.com/hanabi-flex/laftel-patches/commit/f324baf24e467495aa96acdc25da6bcaba13f9a7))\n\n### 🐛 Bug Fixes\n\n* **Laftel - Seek buttons:** 세로 플레이어의 이동 버튼과 북마크 줄이 사라지거나 보이지 않던 문제 수정 ([d1133e6](https://github.com/hanabi-flex/laftel-patches/commit/d1133e651f6e1334597050c77fac1dc0a0045de2))",
-  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.5.0-dev.5/patches-1.5.0-dev.5.mpp",
+  "created_at": "2026-12-24T19:10:57",
+  "description": "## [1.5.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.5...v1.5.0-dev.6) (2026-12-24)\n\n### 🐛 Bug Fixes\n\n* **Laftel - Seek buttons:** 태블릿 에피소드 창 끝이 이동 버튼·북마크 띠에 가려지던 문제 수정 ([e472162](https://github.com/hanabi-flex/laftel-patches/commit/e47216225ecf7967d8d755cdafd2fd65f3f79caf))",
+  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.5.0-dev.6/patches-1.5.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.5.0-dev.5"
+  "version": "1.5.0-dev.6"
 }
