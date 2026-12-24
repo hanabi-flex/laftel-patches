@@ -502,6 +502,8 @@ final class PatchSettingsScreen {
             // Premiere chat over the full screen player.
             if (FullScreenChat.isAvailable()) {
                 LinearLayout chat = section(list, "전체 화면 채팅");
+                chat.addView(note("아직 충분히 테스트되지 않은 실험적 기능입니다. 같이보기 상영 중에만 동작하며, "
+                        + "표시가 어긋나거나 일부 기능이 동작하지 않을 수 있습니다."));
                 chat.addView(instantSwitchRow("채팅 표시",
                         "같이보기를 가로 전체 화면으로 볼 때 영상 위에 채팅과 입력란을 보여 줍니다. "
                                 + "끄면 채팅 자리에 '채팅' 스위치만 남고, 그 스위치로 다시 켤 수 있습니다.",
@@ -509,7 +511,9 @@ final class PatchSettingsScreen {
                 chat.addView(modeRow("글자 크기", FullScreenChat.FONT_SIZES, FullScreenChat::getFontSize,
                         FullScreenChat::describeFontSize, FullScreenChat::setFontSize, "Full screen chat font"));
                 chat.addView(note("채팅 위쪽 막대(• • •)를 끌면 채팅을 옮기고, 막대 오른쪽 끝의 ◢를 끌면 "
-                        + "폭과 높이를 바꿉니다. 위치와 크기는 저장됩니다."));
+                        + "폭과 높이를 바꿉니다. 위치와 크기는 저장됩니다. "
+                        + "화면 위·아래의 컨트롤 줄(닫기, 메뉴, 전체 화면 나가기 버튼)은 가리지 않도록 그 사이에서만 움직입니다. "
+                        + "채팅을 입력하는 동안이나 화면이 아주 낮을 때(화면 분할)에는 자리를 만들기 위해 위쪽 줄을 가릴 수 있습니다."));
                 chat.addView(linkRow("위치와 크기 초기화", () -> {
                     boolean saved = false;
                     try {

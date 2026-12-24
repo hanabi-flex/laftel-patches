@@ -83,6 +83,15 @@ public final class FullScreenChat {
     public static final int[] FONT_SIZES = {13, 11, 12, 15, 17, 20};
     private static final int DEFAULT_FONT = 13;
     private static final int MIN_WIDTH_DP = 220;
+    /**
+     * The premiere's full screen controller has a row along the top (X, title, ⋮) and one along the
+     * bottom (LIVE, the exit full screen icon, the progress bar). The box stays between them so it
+     * never covers those buttons (chat-ctrl-1 D2: an input moved to the bottom right took the exit
+     * icon's taps). Evidence: premiere-live-ph 04b-full-ctrl.png (icons end about 49dp from the top
+     * and start about 41dp from the bottom).
+     */
+    private static final int TOP_RESERVE_DP = 64;
+    private static final int BOTTOM_RESERVE_DP = 52;
     /** No drag value. */
     private static final int NONE = Integer.MIN_VALUE;
 
@@ -205,6 +214,8 @@ public final class FullScreenChat {
         private long inputSearchedAt;
         private long listSearchedAt;
         private String shownHint;
+        /** While the focus guard clears the app's input: its own focus changes are not acted on. */
+        private boolean releasing;
         private int appliedFont;
         private Boolean appliedShown;
         /** From the last place(), window px: box left, input bottom (as placed by the user), width, rows' max height. */
@@ -428,7 +439,11 @@ public final class FullScreenChat {
                 releaseAppFocus();
             } catch (Throwable ex) {
                 Utils.logException("Full screen chat: update failure", ex);
-                hide();
+                try {
+                    hide();
+                } catch (Throwable hideEx) {
+                    Utils.logException("Full screen chat: hide failure", hideEx);
+                }
             }
             boolean busy = layer.getVisibility() == View.VISIBLE
                     || (root.getWidth() > root.getHeight() && root.getWindowVisibility() == View.VISIBLE);
@@ -462,13 +477,19 @@ public final class FullScreenChat {
 
         /** The app's off-screen chat input must not hold focus while the chat is mounted in full screen. */
         private void onGlobalFocusChanged(View oldFocus, View newFocus) {
-            try {
-                if (isAppChatInput(newFocus) && PlayerOverlay.Host.findFullScreenPlayer(root) != null) {
-                    takeFocusFromApp(newFocus);
+            if (releasing || !isAppChatInput(newFocus)) return;
+            // Taken away after the focus change has finished: inside the listener the input is still
+            // gaining focus (its own focus callbacks run after this one), final review.
+            handler.post(() -> {
+                try {
+                    if (newFocus.isFocused() && isAppChatInput(newFocus)
+                            && PlayerOverlay.Host.findFullScreenPlayer(root) != null) {
+                        takeFocusFromApp(newFocus);
+                    }
+                } catch (Throwable ex) {
+                    Utils.logException("Full screen chat: focus guard failure", ex);
                 }
-            } catch (Throwable ex) {
-                Utils.logException("Full screen chat: focus guard failure", ex);
-            }
+            });
         }
 
         /**
@@ -485,11 +506,41 @@ public final class FullScreenChat {
         }
 
         private void takeFocusFromApp(View app) {
-            InputMethodManager imm = (InputMethodManager) app.getContext()
-                    .getSystemService(Context.INPUT_METHOD_SERVICE);
-            if (imm != null) imm.hideSoftInputFromWindow(app.getWindowToken(), 0);
-            app.clearFocus();
+            if (releasing) return;
+            releasing = true;
+            try {
+                InputMethodManager imm = (InputMethodManager) app.getContext()
+                        .getSystemService(Context.INPUT_METHOD_SERVICE);
+                if (imm != null) imm.hideSoftInputFromWindow(app.getWindowToken(), 0);
+                clearWithoutRefocus(app);
+            } finally {
+                releasing = false;
+            }
             Utils.logDebug("Full screen chat: took focus away from the app's hidden chat input");
+        }
+
+        /**
+         * Clears focus without the framework handing it to the first focusable view, which is the
+         * app's chat input (it comes before our layer in tree order). clearFocus() refocuses always before
+         * Android 9 (API 24-27) and outside touch mode on API 28+; then the guard would take it again, and again
+         * (final review: focus guard recursion). Descendants of the window are blocked for the call,
+         * as React Native's own text input does when it clears its focus.
+         */
+        private void clearWithoutRefocus(View view) {
+            if (!view.hasFocus()) return;
+            View top = view.getRootView();
+            if (!(top instanceof ViewGroup)) {
+                view.clearFocus();
+                return;
+            }
+            ViewGroup group = (ViewGroup) top;
+            int focusability = group.getDescendantFocusability();
+            group.setDescendantFocusability(ViewGroup.FOCUS_BLOCK_DESCENDANTS);
+            try {
+                view.clearFocus();
+            } finally {
+                group.setDescendantFocusability(focusability);
+            }
         }
 
         /** An app EditText (not ours) for chat, known by its hint or description. */
@@ -554,9 +605,11 @@ public final class FullScreenChat {
                         .getSystemService(Context.INPUT_METHOD_SERVICE);
                 if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
             }
-            // Gone first, so a focus search after clearFocus cannot land on our input again.
+            // Cleared before hiding: a focused view that goes GONE clears its focus the framework's
+            // way, which may hand it to the app's chat input (final review). With the window's
+            // descendants blocked no other view is focused.
+            if (hadFocus && input.hasFocus()) clearWithoutRefocus(input);
             layer.setVisibility(View.GONE);
-            if (hadFocus && input.hasFocus()) input.clearFocus();
             imeWasShown = false;
             releaseAppFocus();
         }
@@ -587,8 +640,8 @@ public final class FullScreenChat {
                             .getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
                 }
+                if (input.hasFocus()) clearWithoutRefocus(input);
                 input.setVisibility(View.GONE);
-                if (input.hasFocus()) input.clearFocus();
                 panel.setVisibility(View.GONE);
             } else {
                 input.setVisibility(View.VISIBLE);
@@ -607,6 +660,8 @@ public final class FullScreenChat {
             private int startWidth;
             private int startHeight;
             private boolean dragging;
+            /** The finger that started the drag; other fingers are ignored. -1: no drag (ended early). */
+            private int pointerId = -1;
             /** False while the keyboard is open: the input is held above it, so only sideways moves. */
             private boolean vertical;
 
@@ -618,9 +673,12 @@ public final class FullScreenChat {
             @Override
             public boolean onTouch(View v, MotionEvent event) {
                 try {
-                    if (!isShown() && !resize) return false;
                     switch (event.getActionMasked()) {
                         case MotionEvent.ACTION_DOWN:
+                            // Only at the start: a drag that is on when the chat is switched off still
+                            // gets its UP and ends (final review).
+                            if (!isShown() && !resize) return false;
+                            pointerId = event.getPointerId(0);
                             downX = event.getRawX();
                             downY = event.getRawY();
                             startLeft = curLeft;
@@ -633,6 +691,9 @@ public final class FullScreenChat {
                             dragging = false;
                             return true;
                         case MotionEvent.ACTION_MOVE: {
+                            // getRawX() is the first finger's (getRawX(int) needs API 29). It is the
+                            // starting finger until that one lifts, which ends the drag below.
+                            if (pointerId < 0 || event.getPointerId(0) != pointerId) return true;
                             float dx = event.getRawX() - downX;
                             float dy = event.getRawY() - downY;
                             if (!dragging && Math.hypot(dx, dy) < slop) return true;
@@ -650,19 +711,41 @@ public final class FullScreenChat {
                             if (list != null && list.isAttachedToWindow()) showRows(list);
                             return true;
                         }
+                        case MotionEvent.ACTION_POINTER_UP:
+                            // The starting finger lifted while another stays: end here, so the box
+                            // does not jump to the other finger (review: multi-touch).
+                            if (event.getPointerId(event.getActionIndex()) == pointerId) finish();
+                            return true;
                         case MotionEvent.ACTION_UP:
                         case MotionEvent.ACTION_CANCEL:
-                            if (dragging) saveLayout();
-                            dragLeft = dragInputBottom = dragWidth = dragMaxPanel = NONE;
-                            dragging = false;
+                            finish();
                             return true;
                         default:
                             return true;
                     }
                 } catch (Throwable ex) {
                     Utils.logException("Full screen chat: drag failure", ex);
-                    dragLeft = dragInputBottom = dragWidth = dragMaxPanel = NONE;
+                    dragging = false;
+                    pointerId = -1;
+                    clearOwn();
                     return false;
+                }
+            }
+
+            private void finish() {
+                if (pointerId < 0) return;
+                if (dragging) saveLayout();
+                dragging = false;
+                pointerId = -1;
+                clearOwn();
+            }
+
+            /** Only this drag's values: the other control may be dragged by another finger. */
+            private void clearOwn() {
+                if (resize) {
+                    dragWidth = dragMaxPanel = NONE;
+                } else {
+                    dragLeft = dragInputBottom = NONE;
                 }
             }
         }
@@ -701,7 +784,7 @@ public final class FullScreenChat {
                     InputMethodManager imm = (InputMethodManager) input.getContext()
                             .getSystemService(Context.INPUT_METHOD_SERVICE);
                     if (imm != null) imm.hideSoftInputFromWindow(input.getWindowToken(), 0);
-                    input.clearFocus();
+                    clearWithoutRefocus(input);
                 }
             }
             CharSequence appHint = app.getHint();
@@ -736,8 +819,15 @@ public final class FullScreenChat {
             left = clamp(left, 0, Math.max(0, width - boxWidth));
             float bottomFraction = prefFloat(PREF_BOTTOM);
             int userBottom = dragInputBottom != NONE ? dragInputBottom
-                    : bottomFraction >= 0 ? height - Math.round(bottomFraction * height) : height - dp(52);
-            userBottom = clamp(userBottom, inputHeight + headerHeight + dp(16), height);
+                    : bottomFraction >= 0 ? height - Math.round(bottomFraction * height) : height - dp(BOTTOM_RESERVE_DP);
+            // The smallest shown box above the input: gap, rows' padding, margin, bar, and a top margin.
+            int minAbove = headerHeight + dp(6) + dp(2) + dp(4) + panel.getPaddingTop() + panel.getPaddingBottom();
+            // A very short window (split screen) cannot keep both rows free: the bottom one (exit full
+            // screen) is kept, the top margin shrinks.
+            int topReserve = height - dp(BOTTOM_RESERVE_DP) >= dp(TOP_RESERVE_DP) + inputHeight + minAbove
+                    ? dp(TOP_RESERVE_DP) : dp(8);
+            userBottom = clamp(userBottom, topReserve + inputHeight + minAbove,
+                    Math.max(topReserve + inputHeight + minAbove, height - dp(BOTTOM_RESERVE_DP)));
             int storedHeight = prefInt(PREF_HEIGHT);
             int maxPanel = dragMaxPanel != NONE ? dragMaxPanel
                     : storedHeight > 0 ? dp(storedHeight) : Math.round(height * 0.45f);
@@ -753,11 +843,11 @@ public final class FullScreenChat {
             int layerBottom = layerAt[1] + (layer.getHeight() > 0 ? layer.getHeight() : height);
             int inputBottom = Math.min(userBottom, Math.min(layerBottom, height - ime) - dp(8));
             // Keep the input and the bar on screen even when little is left above the keyboard.
-            inputBottom = Math.max(inputBottom, inputHeight + (shown ? headerHeight + dp(10) : dp(4)));
+            inputBottom = Math.max(inputBottom, inputHeight + (shown ? minAbove : dp(4)));
             drawnInputBottom = inputBottom;
             int inputTop = inputBottom - inputHeight - layerAt[1];
             boolean imeShown = ime > dp(80);
-            if (imeWasShown && !imeShown && input.hasFocus()) input.clearFocus();
+            if (imeWasShown && !imeShown && input.hasFocus()) clearWithoutRefocus(input);
             imeWasShown = imeShown && input.hasFocus();
 
             setWidth(input, boxWidth);
@@ -767,7 +857,9 @@ public final class FullScreenChat {
             // The box ends above the input; with the chat off (only the switch) where the input was.
             int boxBottom = shown ? inputTop - dp(6) : inputTop + inputHeight;
             setWidth(box, shown ? boxWidth : ViewGroup.LayoutParams.WRAP_CONTENT);
-            int free = boxBottom - headerHeight - dp(2) - (dp(8) - layerAt[1]);
+            // Below the controller's top row; while the keyboard is open (little room) up to the window top.
+            int topLimit = imeShown ? dp(8) : topReserve;
+            int free = boxBottom - headerHeight - dp(2) - (topLimit - layerAt[1]);
             if (dragMaxPanel != NONE) {
                 // A resize stops where the room ends: no hidden growth that shows up later.
                 maxPanel = Math.min(maxPanel, Math.max(dp(40), free));
