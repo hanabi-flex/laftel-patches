@@ -1,3 +1,9 @@
+## [1.5.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.5...v1.5.0-dev.6) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Seek buttons:** 태블릿 에피소드 창 끝이 이동 버튼·북마크 띠에 가려지던 문제 수정 ([e472162](https://github.com/hanabi-flex/laftel-patches/commit/e47216225ecf7967d8d755cdafd2fd65f3f79caf))
+
 ## [1.5.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.4...v1.5.0-dev.5) (2026-12-24)
 
 ### ✨ New Features
