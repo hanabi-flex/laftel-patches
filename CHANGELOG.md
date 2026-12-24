@@ -1,3 +1,9 @@
+## [1.5.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2026-12-24)
+
+### ✨ New Features
+
+* **Laftel - Full screen chat:** 채팅 표시·글자 크기와 오버레이 위치·크기 조절 추가 ([d58ba15](https://github.com/hanabi-flex/laftel-patches/commit/d58ba15640c00cac6008463a24d5a3a5002a0a4a))
+
 ## [1.5.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.4.0...v1.5.0-dev.1) (2026-12-24)
 
 ### ✨ New Features
