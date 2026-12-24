@@ -1,3 +1,9 @@
+## [1.5.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.2...v1.5.0-dev.3) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Full screen chat:** 같이보기 전체 화면에서 채팅 패널이 표시되지 않는 문제 수정 ([1a37954](https://github.com/hanabi-flex/laftel-patches/commit/1a379543fde446fcd63ca6b5c8c39cd972898fe5))
+
 ## [1.5.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.1...v1.5.0-dev.2) (2026-12-24)
 
 ### ✨ New Features
