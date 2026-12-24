@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.5.0-dev.4",
+  "version": "1.5.0-dev.5",
   "patches": [
     {
       "name": "Clone app",
@@ -69,6 +69,42 @@
           "values": null
         }
       ]
+    },
+    {
+      "name": "Comment timestamps",
+      "description": "플레이어 화면에서 댓글이나 답글을 입력하는 동안 끌어서 옮길 수 있는 작은 도구 창을 띄웁니다. '현재' 버튼을 누르면 지금 재생 시점이, 북마크를 누르면 그 북마크의 시간이 '12:34'처럼 댓글에 들어갑니다. 1초·1프레임 앞뒤로 이동하는 버튼도 있습니다. 북마크는 Playback bookmarks 패치를 함께 적용한 경우에 보입니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "laftel.net.laftel",
+          "name": "라프텔",
+          "description": null,
+          "apkFileType": "APKS",
+          "appIconColor": "#816BFF",
+          "signatures": [
+            "8cdf46afefacca09429e6700538fdec1268bd717b4a3fdf37b7b3046eac08990"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.126.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            },
+            {
+              "version": "3.124.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
     },
     {
       "name": "Copy text",

@@ -1,3 +1,13 @@
+## [1.5.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.4...v1.5.0-dev.5) (2026-12-24)
+
+### ✨ New Features
+
+* **Laftel - Comment timestamps:** 댓글 입력 중 현재 재생 시점과 북마크 시간을 넣는 도구 창 추가 ([f324baf](https://github.com/hanabi-flex/laftel-patches/commit/f324baf24e467495aa96acdc25da6bcaba13f9a7))
+
+### 🐛 Bug Fixes
+
+* **Laftel - Seek buttons:** 세로 플레이어의 이동 버튼과 북마크 줄이 사라지거나 보이지 않던 문제 수정 ([d1133e6](https://github.com/hanabi-flex/laftel-patches/commit/d1133e651f6e1334597050c77fac1dc0a0045de2))
+
 ## [1.5.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.3...v1.5.0-dev.4) (2026-12-24)
 
 ### 🐛 Bug Fixes
