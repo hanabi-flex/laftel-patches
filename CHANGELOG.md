@@ -1,3 +1,9 @@
+## [1.5.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.3...v1.5.0-dev.4) (2026-12-24)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Full screen chat:** 채팅이 전체 화면 나가기 버튼을 가리지 않게 하고 드래그·포커스 문제 수정 ([2fa1a84](https://github.com/hanabi-flex/laftel-patches/commit/2fa1a84e5300b6c2e95605fe826754411e84bed3))
+
 ## [1.5.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0-dev.2...v1.5.0-dev.3) (2026-12-24)
 
 ### 🐛 Bug Fixes
