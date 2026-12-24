@@ -269,6 +269,14 @@ public final class PlayerOverlay {
         private boolean pageDarkFromText;
         /** Window y of the strip's top, from the last {@link #sideFit}. */
         private int sideTop;
+        /**
+         * The episode pane given extra bottom padding as tall as the strip ({@link #padPane}), so
+         * that its last row scrolls up above the strip; null when none. With its own bottom
+         * padding and clipToPadding from before, restored when the strip goes away for good.
+         */
+        private WeakReference<View> paddedPane = new WeakReference<>(null);
+        private int paneOwnPadBottom;
+        private boolean paneOwnClip;
 
         /** The player that the buttons act on, while they are shown. */
         private WeakReference<View> activePlayer = new WeakReference<>(null);
@@ -402,6 +410,7 @@ public final class PlayerOverlay {
         /** Detaches the listeners and the layer when the content view was replaced or removed. */
         private void dispose() {
             hide();
+            padPane(null, 0);
             layer.removeCallbacks(portraitRecheck);
             portraitRecheckPosted = false;
             ViewTreeObserver observer = root.getViewTreeObserver();
@@ -945,7 +954,10 @@ public final class PlayerOverlay {
         private boolean updatePortrait() {
             portraitWatch = false;
             portraitCheckedAt = android.os.SystemClock.uptimeMillis();
-            if (portraitRow.getChildCount() == 0 && bookmarkBar == null) return false;
+            if (portraitRow.getChildCount() == 0 && bookmarkBar == null) {
+                padPane(null, 0); // Both turned off: no strip any more.
+                return false;
+            }
             View player = portraitPlayer();
             if (player == null) return false;
             portraitWatch = true;
@@ -956,6 +968,9 @@ public final class PlayerOverlay {
                 list = side ? findSideList(player) : findPortraitList(player);
             }
             portraitGeometry = portraitGeometry();
+            // The phone page: the row sits below the list, nothing covered (review #2: also when
+            // its list is not found yet after a switch from the tablet layout).
+            if (!side) padPane(null, 0);
             if (list == null) {
                 return portraitHidden(side ? "no episode pane beside the player" : "no episode list on the portrait page");
             }
@@ -1095,11 +1110,14 @@ public final class PlayerOverlay {
          * Tablet player page (landscape window): the video on the left, the "에피소드" list in a
          * pane to its right, the titles and comments below the video (tab-4 09). Neither column
          * has empty room (the info column ends ~47 px above the window bottom, the list fills the
-         * pane), so the column is a strip pinned to the bottom of the episode pane, over the end
-         * of the list (user decision 2026-12-17). It takes the touches it covers.
+         * pane), so the column is a strip pinned to the bottom of the episode pane (user decision
+         * 2026-12-17). It takes the touches it covers. The pane gets bottom padding as tall as the
+         * strip, so the end of the list scrolls up above it instead of staying under it
+         * ({@link #padPane}).
          */
         private boolean updateSide(View player, View pane, View title) {
-            // The moment editor may open beside the pane without covering it (review #5).
+            // The moment editor may open beside the pane without covering it (review #5). It is
+            // closed again soon (3.124.0 only): the pane keeps its padding, as for a cover.
             if (app.laftel.extension.moment.MomentTrim.hasEditorPreview(root)) return portraitHidden("moment editor is open");
             int[] layerAt = new int[2];
             layer.getLocationInWindow(layerAt);
@@ -1111,7 +1129,10 @@ public final class PlayerOverlay {
             // (tab-7: 463 px inside the list margins was too narrow at 1.7x).
             int margin = 0;
             int inner = pane.getWidth() - 2 * sidePadding();
-            if (inner <= dp(80)) return portraitHidden("episode pane too narrow");
+            if (inner <= dp(80)) {
+                padPane(null, 0);
+                return portraitHidden("episode pane too narrow");
+            }
             // setMinimumWidth always requests a layout, which runs update() again (review #1).
             int minWidth = pane.getWidth();
             if (portraitColumn.getMinimumWidth() != minWidth) portraitColumn.setMinimumWidth(minWidth);
@@ -1136,7 +1157,12 @@ public final class PlayerOverlay {
             } else {
                 why = sideFit(pane, paneAt, title, titleAt, margin, inner, false);
             }
-            if (why != null) return portraitHidden(why);
+            if (why != null) {
+                // A covered pane gets its strip back soon: keep the padding (no jump of the list).
+                if (!SIDE_COVERED.equals(why)) padPane(null, 0);
+                return portraitHidden(why);
+            }
+            padPane(pane, paneAt[1] + pane.getHeight() - sideTop);
 
             bottomLeft.setVisibility(View.GONE);
             bottomRight.setVisibility(View.GONE);
@@ -1185,10 +1211,54 @@ public final class PlayerOverlay {
             int right = paneAt[0] + pane.getWidth() - margin - dp(8);
             int[] xs = {left + dp(8), (left + right) / 2, right - dp(8)};
             for (int x : xs) {
-                if (isCovered(pane, x, centerY)) return "episode pane is covered";
+                if (isCovered(pane, x, centerY)) return SIDE_COVERED;
             }
             sideTop = top;
             return null;
+        }
+
+        private static final String SIDE_COVERED = "episode pane is covered";
+
+        /**
+         * Gives the episode pane (a React Native scroll view) extra bottom padding of pad px, so its
+         * scroll range ends with the last row above the strip; pane null or pad 0 restores the
+         * padded pane. React Native's scroll view counts the padding in its scroll range
+         * (getMaxScrollY: content height - (height - paddingTop - paddingBottom), 3.126.0 and
+         * 3.124.0) and its view manager never sets padding (ViewManager.setPadding is empty), so
+         * the padding stays. clipToPadding is turned off: the rows still draw down to the pane's
+         * bottom, under the strip, as before. Compares with the pane's real padding (React Native
+         * sets its own only with view culling, off in both versions: setReactScrollViewScrollState)
+         * and changes it only when it differs: setPadding requests a layout, which runs update()
+         * again.
+         * <p>
+         * The padding is not taken away when the pane is detached: a screen pushed over the player
+         * page detaches it for a while, and the scroll position at the end of the list would be
+         * clamped on the way back. React Native does not recycle scroll views in these versions
+         * (enableViewRecyclingForScrollView false), so an unmounted pane is not reused elsewhere;
+         * check this on a version bump.
+         */
+        private void padPane(View pane, int pad) {
+            View old = paddedPane.get();
+            if (old != null && (old != pane || pad <= 0)) {
+                old.setPadding(old.getPaddingLeft(), old.getPaddingTop(), old.getPaddingRight(), paneOwnPadBottom);
+                if (old instanceof ViewGroup) ((ViewGroup) old).setClipToPadding(paneOwnClip);
+                Utils.logDebug("Player overlay: episode pane padding removed");
+                old = null;
+            }
+            if (old == null) paddedPane = new WeakReference<>(null);
+            if (pane == null || pad <= 0) return;
+            if (old == null) {
+                paneOwnPadBottom = pane.getPaddingBottom();
+                paneOwnClip = !(pane instanceof ViewGroup) || ((ViewGroup) pane).getClipToPadding();
+                paddedPane = new WeakReference<>(pane);
+            }
+            if (pane instanceof ViewGroup && ((ViewGroup) pane).getClipToPadding()) {
+                ((ViewGroup) pane).setClipToPadding(false);
+            }
+            if (pane.getPaddingBottom() != paneOwnPadBottom + pad) {
+                pane.setPadding(pane.getPaddingLeft(), pane.getPaddingTop(), pane.getPaddingRight(), paneOwnPadBottom + pad);
+                Utils.logDebug("Player overlay: episode pane bottom padding " + pad + " px");
+            }
         }
 
         /**
