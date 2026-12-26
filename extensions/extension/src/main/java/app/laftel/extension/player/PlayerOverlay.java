@@ -3,6 +3,7 @@ package app.laftel.extension.player;
 import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
+import android.graphics.Rect;
 import android.os.Build;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -724,7 +725,7 @@ public final class PlayerOverlay {
             return findFullScreenPlayer(root);
         }
 
-        /** A player in root's window that fills a landscape window, or null. */
+        /** A player in root's window that fills a landscape window (see {@link #barFreeArea}), or null. */
         static View findFullScreenPlayer(View root) {
             int width = root.getWidth();
             int height = root.getHeight();
@@ -732,8 +733,34 @@ public final class PlayerOverlay {
             for (View player : attachedPlayers()) {
                 if (player.getRootView() != root || !player.isShown()) continue;
                 if (player.getWidth() >= width - 2 && player.getHeight() >= height - 2) return player;
+                Rect area = barFreeArea(root);
+                if (player.getWidth() < area.width() - 2 || player.getHeight() < area.height() - 2) continue;
+                // Full screen runs under the status bar. The live TV page of a 16:10 tablet has a player
+                // of nearly this size too, but below the status bar ([0,41][2560,1481] of 2560x1600).
+                int[] at = new int[2];
+                player.getLocationInWindow(at);
+                if (at[1] <= 2) return player;
             }
             return null;
+        }
+
+        /**
+         * The window without the system bars shown over it now. The app hides them in full screen, but
+         * on Android 9 they stay after its cast dialog was closed: the player then ends at the
+         * navigation bar ([0,0][1808,1080] of 1920x1080), and all buttons and gestures were gone until
+         * full screen was entered again (swipe-long-old, finding 1).
+         */
+        static Rect barFreeArea(View root) {
+            Rect area = new Rect(0, 0, root.getWidth(), root.getHeight());
+            android.view.WindowInsets insets = root.getRootWindowInsets();
+            if (insets == null) return area;
+            // System window insets: bars shown now, but also the keyboard and the cutout. Stable
+            // insets: the bars alone, also while hidden.
+            area.left += Math.min(insets.getSystemWindowInsetLeft(), insets.getStableInsetLeft());
+            area.top += Math.min(insets.getSystemWindowInsetTop(), insets.getStableInsetTop());
+            area.right -= Math.min(insets.getSystemWindowInsetRight(), insets.getStableInsetRight());
+            area.bottom -= Math.min(insets.getSystemWindowInsetBottom(), insets.getStableInsetBottom());
+            return area;
         }
 
         /** The controller's "에피소드" button (see {@link #isAnchor}), or null. */
@@ -1876,12 +1903,15 @@ public final class PlayerOverlay {
             List<int[]> line = new ArrayList<>();
             List<View> views = new ArrayList<>();
             collectLine(root, top, bottom, line, views);
-            int end = playerRight - dp(56);
+            // While a navigation bar stays on the right, the app leaves its width free a second time inside
+            // the player that already ends at the bar (button at 1584..1696 of a player to 1808).
+            int inset = root.getWidth() - barFreeArea(root).right;
+            int end = playerRight - inset - dp(56);
             int[] fullScreen = null;
             View fullScreenView = null;
             for (int i = 0; i < line.size(); i++) {
                 int[] item = line.get(i);
-                boolean icon = item[2] == 0 && item[1] - item[0] >= dp(32) && item[1] >= playerRight - dp(24);
+                boolean icon = item[2] == 0 && item[1] - item[0] >= dp(32) && item[1] >= playerRight - inset - dp(24);
                 if (icon && (fullScreen == null || item[1] - item[0] > fullScreen[1] - fullScreen[0])) {
                     fullScreen = item;
                     fullScreenView = views.get(i);

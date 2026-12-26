@@ -333,7 +333,8 @@ final class AppMenu {
                 return false;
             }
             int width = root.getWidth();
-            return width > root.getHeight() && view.getWidth() >= width - 2;
+            return width > root.getHeight()
+                    && view.getWidth() >= PlayerOverlay.Host.barFreeArea(root).width() - 2;
         }
 
         /** Polls for the next step's view until it shows or the step times out. */
@@ -413,12 +414,16 @@ final class AppMenu {
         return null;
     }
 
-    /** Window-high, at most half the window wide, laid out in the right half (the drawer slides in from the right). */
+    /**
+     * Window-high, at most half the window wide, laid out in the right half (the drawer slides in from
+     * the right). Without the system bars: the app's layout ends at them (Host.barFreeArea).
+     */
     private static boolean isPanelShape(View view, View root) {
-        if (view.getHeight() < root.getHeight() * 9 / 10 || view.getWidth() > root.getWidth() / 2) return false;
+        Rect area = PlayerOverlay.Host.barFreeArea(root);
+        if (view.getHeight() < area.height() * 9 / 10 || view.getWidth() > root.getWidth() / 2) return false;
         int[] at = new int[2];
         view.getLocationInWindow(at);
-        return at[0] - Math.round(view.getTranslationX()) >= root.getWidth() / 2;
+        return at[0] - Math.round(view.getTranslationX()) >= area.centerX() - 2;
     }
 
     /** Shown, not faded out, and at least half of it within the window. */
