@@ -1,3 +1,9 @@
+## [1.6.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.6.0-dev.1...v1.6.0-dev.2) (2026-12-26)
+
+### 🐛 Bug Fixes
+
+* **Laftel:** 전체 화면에서 전송 창을 닫으면 플레이어의 패치 버튼과 제스처가 사라지던 문제 수정 ([ea9841b](https://github.com/hanabi-flex/laftel-patches/commit/ea9841b5c33e2b8a2beb9c38ff9aff79c602eb4c))
+
 ## [1.6.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0...v1.6.0-dev.1) (2026-12-26)
 
 ### ✨ New Features
