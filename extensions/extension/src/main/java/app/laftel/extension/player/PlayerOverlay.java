@@ -959,7 +959,14 @@ public final class PlayerOverlay {
                 return false;
             }
             View player = portraitPlayer();
-            if (player == null) return false;
+            if (player == null) {
+                // Tablet page: the app moves the player with the finger while the video is dragged down,
+                // and it slides back without a layout pass. Keep watching, or the strip stayed hidden
+                // until the next layout (swipe-tab-1 D1).
+                portraitWatch = findSidePlayer(root, false) != null;
+                portraitGeometry = portraitGeometry();
+                return false;
+            }
             portraitWatch = true;
             boolean side = isSideLayout();
             View list = portraitList.get();
@@ -1455,17 +1462,30 @@ public final class PlayerOverlay {
             int width = root.getWidth();
             int height = root.getHeight();
             if (width == 0 || height == 0) return null;
-            boolean side = width > height;
+            if (width > height) return findSidePlayer(root, true);
             for (View player : attachedPlayers()) {
                 if (player.getRootView() != root || !player.isShown() || player.getHeight() <= 0) continue;
-                if (!side) {
-                    if (player.getWidth() >= width - 2 && player.getHeight() < height * 0.6f) return player;
-                } else if (player.getWidth() >= width * 0.5f && player.getWidth() < width * 0.85f
-                        && player.getHeight() < height * 0.85f) {
-                    int[] at = new int[2];
-                    player.getLocationInWindow(at);
-                    if (at[0] <= 2) return player;
-                }
+                if (player.getWidth() >= width - 2 && player.getHeight() < height * 0.6f) return player;
+            }
+            return null;
+        }
+
+        /**
+         * The tablet page's player in this landscape window, or null. inPlace: only while it is at the
+         * window's left edge (not while the app drags it).
+         */
+        private static View findSidePlayer(View root, boolean inPlace) {
+            int width = root.getWidth();
+            int height = root.getHeight();
+            if (width <= height) return null;
+            for (View player : attachedPlayers()) {
+                if (player.getRootView() != root || !player.isShown() || player.getHeight() <= 0) continue;
+                if (player.getWidth() < width * 0.5f || player.getWidth() >= width * 0.85f
+                        || player.getHeight() >= height * 0.85f) continue;
+                if (!inPlace) return player;
+                int[] at = new int[2];
+                player.getLocationInWindow(at);
+                if (at[0] <= 2) return player;
             }
             return null;
         }
