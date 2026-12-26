@@ -442,7 +442,8 @@ final class AppMenu {
     private static View findRowView(View view, RowMatcher matcher, boolean onScreen) {
         if (view.getVisibility() != View.VISIBLE || view.getTag() instanceof PlayerOverlay.Host
                 || view.getTag() instanceof FullScreenChat.Host
-                || view.getTag() instanceof CommentTimestamps.Host) return null;
+                || view.getTag() instanceof CommentTimestamps.Host
+                || view.getTag() instanceof LevelOverlay.Host) return null;
         if (view.isClickable()) {
             List<String> texts = new ArrayList<>();
             collectTexts(view, texts, 3);
@@ -502,7 +503,8 @@ final class AppMenu {
     private static void scanTop(View view, int limit, View skip, View[] best, int[] bestRight) {
         if (view == skip || view.getVisibility() != View.VISIBLE
                 || view.getTag() instanceof PlayerOverlay.Host || view.getTag() instanceof FullScreenChat.Host
-                || view.getTag() instanceof CommentTimestamps.Host) {
+                || view.getTag() instanceof CommentTimestamps.Host
+                || view.getTag() instanceof LevelOverlay.Host) {
             return;
         }
         if (view.isClickable() && view.getWidth() > 0) {
