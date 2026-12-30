@@ -8,6 +8,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.laftel.extension.player.BookmarkFloat;
 import app.laftel.extension.player.SwipeControls;
 import app.laftel.extension.text.TextCopy;
 
@@ -42,6 +43,8 @@ public final class ActivityTracker {
                 TextCopy.onActivityResumed(activity);
                 // Likewise for the Brightness and volume gestures patch.
                 SwipeControls.onActivityResumed(activity);
+                // Likewise for Playback bookmarks. Last, so that it sees the input before those two.
+                BookmarkFloat.onActivityResumed(activity);
             }
 
             @Override

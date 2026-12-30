@@ -673,6 +673,14 @@ final class PatchSettingsScreen {
                             + "길게 누르면 마지막으로 추가한 북마크를 지웁니다. 끌어서 플레이어 안 원하는 곳으로 옮길 수 있습니다. "
                             + "가로 전체 화면 위쪽(자막 버튼 왼쪽)과 세로 화면 북마크 목록의 '북마크' 스위치로도 켜고 끕니다.",
                     Bookmarks.isButtonOn(), Bookmarks::setButtonOn));
+            body.addView(modeRow("버튼이 투명해지는 시간", Bookmarks.IDLE_DELAYS, Bookmarks::getIdleDelay,
+                    Bookmarks::describeIdleDelay, Bookmarks::setIdleDelay, "Bookmark idle delay"));
+            body.addView(modeRow("버튼 투명도", Bookmarks.IDLE_TRANSPARENCIES, Bookmarks::getIdleTransparency,
+                    Bookmarks::describeIdleTransparency, Bookmarks::setIdleTransparency, "Bookmark idle transparency"));
+            body.addView(note("OLED 화면의 번인을 줄이기 위해 이 시간 동안 입력이 없으면 북마크 버튼이 투명해집니다. "
+                    + "화면 어디든 누르면 바로 다시 불투명해집니다. 투명도가 높을수록 흐리게 보입니다. "
+                    + "100%로 하면 버튼이 보이지 않고, 그때 버튼 자리를 누르면 북마크를 추가하지 않고 그 아래의 라프텔 화면이 눌리며, 버튼은 다시 나타납니다. "
+                    + "'사용 안 함'으로 하면 항상 불투명합니다."));
             body.addView(instantSwitchRow("세로 화면 북마크 목록",
                     "세로 플레이어 화면의 에피소드 목록 아래에 이 에피소드의 북마크를 보여 줍니다. "
                             + (AppFeatures.hasMoments()

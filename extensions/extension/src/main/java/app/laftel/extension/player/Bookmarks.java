@@ -46,6 +46,16 @@ public final class Bookmarks {
     /** The list on the moment editor. */
     private static final String PREF_MOMENT = "bookmark.moment";
 
+    /** Milliseconds without input until the floating button fades; {@link #IDLE_NEVER}: it does not. */
+    private static final String PREF_IDLE_DELAY = "bookmark.idle_delay";
+    /** How transparent it is then, percent. */
+    private static final String PREF_IDLE_TRANSPARENCY = "bookmark.idle_transparency";
+
+    public static final int IDLE_NEVER = 0;
+    /** Choices for the settings screen; the first one is the default. */
+    public static final int[] IDLE_DELAYS = {5000, 1000, 2000, 3000, 10000, 15000, 30000, 60000, IDLE_NEVER};
+    public static final int[] IDLE_TRANSPARENCIES = {80, 30, 40, 50, 60, 70, 90, 100};
+
     private static final String STORE_NAME = "laftel_patches_bookmarks";
     private static final String STORE_KEY = "data";
 
@@ -111,6 +121,51 @@ public final class Bookmarks {
 
     public static boolean setMomentOn(boolean on) {
         return set(PREF_MOMENT, on, true, false);
+    }
+
+    public static int getIdleDelay() {
+        return get(PREF_IDLE_DELAY, IDLE_DELAYS);
+    }
+
+    public static boolean setIdleDelay(int value) {
+        return setIdle(PREF_IDLE_DELAY, IDLE_DELAYS, value);
+    }
+
+    public static int getIdleTransparency() {
+        return get(PREF_IDLE_TRANSPARENCY, IDLE_TRANSPARENCIES);
+    }
+
+    public static boolean setIdleTransparency(int value) {
+        return setIdle(PREF_IDLE_TRANSPARENCY, IDLE_TRANSPARENCIES, value);
+    }
+
+    public static String describeIdleDelay(int value) {
+        return value == IDLE_NEVER ? "사용 안 함" : value / 1000 + "초";
+    }
+
+    public static String describeIdleTransparency(int value) {
+        return value == 100 ? "100% (보이지 않음)" : value + "%";
+    }
+
+    /** The saved value if it is one of the choices, else the default (the first). */
+    private static int get(String key, int[] choices) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        int value = prefs == null ? choices[0] : prefs.getInt(key, choices[0]);
+        for (int choice : choices) if (choice == value) return value;
+        return choices[0];
+    }
+
+    private static boolean setIdle(String key, int[] choices, int value) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs == null) return false;
+        int previous = get(key, choices);
+        if (!prefs.edit().putInt(key, value).commit()) {
+            // commit() changes the in-memory value even when the write fails; keep the old one.
+            prefs.edit().putInt(key, previous).apply();
+            return false;
+        }
+        Utils.runOnMainThread(BookmarkFloat::wakeAll);
+        return true;
     }
 
     private static boolean get(String key, boolean defaultValue) {
