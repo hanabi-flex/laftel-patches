@@ -1,3 +1,9 @@
+## [1.7.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.6.0...v1.7.0-dev.1) (2026-12-30)
+
+### ✨ New Features
+
+* **Laftel - Auto brightness switch:** 실시간 방송과 같이보기 전체 화면에도 자동 밝기 스위치 표시 ([0fd1364](https://github.com/hanabi-flex/laftel-patches/commit/0fd136461427a99b7244e2c8c7dba1de7be4011b))
+
 ## [1.6.0](https://github.com/hanabi-flex/laftel-patches/compare/v1.5.0...v1.6.0) (2026-12-27)
 
 ### ✨ New Features
