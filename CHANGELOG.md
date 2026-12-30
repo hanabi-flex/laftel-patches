@@ -1,3 +1,9 @@
+## [1.7.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2026-12-30)
+
+### ✨ New Features
+
+* **Laftel - Library tab:** 보관함 탭에서 시청 기록, 보고싶다, 다운로드를 바꿔 볼 수 있도록 개선 ([7bd2d9d](https://github.com/hanabi-flex/laftel-patches/commit/7bd2d9d0f36a43ff4b27ab011271c7af12833fe3))
+
 ## [1.7.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2026-12-30)
 
 ### ✨ New Features

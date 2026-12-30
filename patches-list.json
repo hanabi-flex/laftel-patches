@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.7.0-dev.3",
+  "version": "1.7.0-dev.4",
   "patches": [
     {
       "name": "Auto brightness switch",
@@ -288,7 +288,7 @@
     },
     {
       "name": "Library tab",
-      "description": "루프 탭 자리에 시청 기록을 여는 별도의 보관함 탭을 둡니다. 이 패치를 적용하면 Hide Loop 패치도 함께 적용됩니다. 패치 설정에서 끌 수 있습니다. 패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "description": "루프 탭 자리에 별도의 보관함 탭을 둡니다. 제목 아래의 탭으로 시청 기록, 보고싶다, 다운로드 화면을 바꿔 볼 수 있습니다. 이 패치를 적용하면 Hide Loop 패치도 함께 적용됩니다. 패치 설정에서 끌 수 있습니다. 패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": true,
       "category": null,
       "compatiblePackages": [
