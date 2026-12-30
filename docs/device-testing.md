@@ -29,7 +29,7 @@
 
 | 항목 | 값 |
 |---|---|
-| AVD | Android Studio의 x86_64 시스템 이미지 (검증: `sdk_gphone64_x86_64`, Android 16 / API 36). arm64 앱은 네이티브 브리지로 실행됩니다 |
+| AVD | Android Studio의 x86_64 시스템 이미지 (검증: `sdk_gphone64_x86_64`, Android 16 / API 36, 태블릿은 Android 17 / API 37). arm64 앱은 네이티브 브리지로 실행됩니다 |
 | serial | `emulator-5554` (`adb devices`로 확인) |
 | 화면 | 1080x2340. 좌표는 uiautomator `bounds`로 구하고 하드코딩하지 않습니다 |
 | 로그인 | 사용자가 직접 합니다. 에이전트와 Codex는 자격 증명을 다루지 않습니다 |
@@ -118,7 +118,7 @@ A patched build of Laftel (`laftel.net.laftel` 3.126.0) is installed on an Andro
 Drive the UI with adb, observe, and write a test report. Do not change any code.
 
 ## Environment
-- adb: `C:\Users\<user>\AppData\Local\Android\Sdk\platform-tools\adb.exe`, always `-s emulator-5554` (API 36, 1080x2340).
+- adb: `<Android SDK>\platform-tools\adb.exe` (`local.properties`의 `sdk.dir`), always `-s emulator-5554` (API 36, 1080x2340).
 - Shell: PowerShell 7. Write everything in the current folder: screenshots in `shots/`, report in `report.md`.
 - Screenshot: `cmd /c "<adb> -s emulator-5554 exec-out screencap -p > shots\NN-name.png"`.
 - UI tree: `adb shell uiautomator dump /sdcard/ui.xml`, then `adb shell cat /sdcard/ui.xml`; tap the center of a node's bounds.
