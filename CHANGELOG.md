@@ -1,3 +1,9 @@
+## [1.7.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-30)
+
+### ✨ New Features
+
+* **Laftel - Quality and speed buttons:** 실시간 방송 전체 화면에 화질 버튼 추가 ([b2c4ade](https://github.com/hanabi-flex/laftel-patches/commit/b2c4adec9574e54ad7a57ce67e8bf3ebd87999a5))
+
 ## [1.7.0-dev.1](https://github.com/hanabi-flex/laftel-patches/compare/v1.6.0...v1.7.0-dev.1) (2026-12-30)
 
 ### ✨ New Features

@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.7.0-dev.1",
+  "version": "1.7.0-dev.2",
   "patches": [
     {
       "name": "Auto brightness switch",
@@ -569,7 +569,7 @@
     },
     {
       "name": "Quality and speed buttons",
-      "description": "가로 전체 화면 플레이어의 오른쪽 아래에 화질 버튼과 재생 속도 버튼을 추가합니다. 현재 값을 보여 주고, 누르면 라프텔의 화질·재생 속도 메뉴가 열립니다. 재생 속도 버튼을 길게 누르면 1배속으로 돌아갑니다. 다운로드한 에피소드는 화질이 고정되어 있어 화질 버튼을 숨깁니다. 패치 설정에서 끌 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "description": "가로 전체 화면 플레이어의 오른쪽 아래에 화질 버튼과 재생 속도 버튼을 추가합니다. 현재 값을 보여 주고, 누르면 라프텔의 화질·재생 속도 메뉴가 열립니다. 실시간 방송에는 현재 값이 없는 화질 버튼만 추가합니다. 재생 속도 버튼을 길게 누르면 1배속으로 돌아갑니다. 다운로드한 에피소드는 화질이 고정되어 있어 화질 버튼을 숨깁니다. 패치 설정에서 끌 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": true,
       "category": null,
       "compatiblePackages": [
