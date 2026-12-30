@@ -621,7 +621,7 @@ final class PatchSettingsScreen {
                 body.addView(instantSwitchRow("자동 밝기 스위치",
                         "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 위에 자동 밝기를 켜고 끄는 스위치(A가 들어간 해 모양)를 둡니다. "
                                 + "에피소드 제목이 길어 자리가 모자라면 오른쪽 위 스위치들을 제목 아래 줄에 둡니다. "
-                                + "실시간 방송과 같이보기에는 나타나지 않습니다.",
+                                + "실시간 방송과 같이보기에서도 나타납니다.",
                         AutoBrightness.isButtonOn(), AutoBrightness::setButtonOn));
                 body.addView(instantSwitchRow("전체 화면 자동 밝기",
                         "플레이어의 스위치와 같은 설정입니다. 켜면 기기의 화면 밝기를 그대로 따르고, 끄면 끌 때의 밝기로 유지합니다"

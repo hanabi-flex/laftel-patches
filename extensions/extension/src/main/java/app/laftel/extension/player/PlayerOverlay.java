@@ -34,8 +34,9 @@ import app.laftel.extension.shared.Utils;
  *   <li>Shown only while the player fills a landscape window (full screen) and the episode
  *       controller's bottom row ("에피소드" and "다음 화" buttons side by side) is on screen. The
  *       controller is unmounted while hidden or locked and while the drawer is open. Premiere and
- *       live TV use their own controllers without that row, so no buttons appear there: the app
- *       does not offer seeking in them.</li>
+ *       live TV use their own controllers without that row; the app does not offer seeking in them.
+ *       There only the auto brightness switch is shown, left of the top bar's ⋮, which then takes
+ *       the place of the "에피소드" button ({@code Host.topOnly}).</li>
  *   <li>The layer's alpha follows the controller's fade.</li>
  *   <li>Touches outside the buttons are not consumed and reach the app as before.</li>
  * </ul>
@@ -290,6 +291,11 @@ public final class PlayerOverlay {
         private boolean loggedShown;
         /** The settings the rows were built with ({@link #layoutKey}). */
         private int builtLayout;
+        /**
+         * The full screen player is a premiere or live TV player: the rows hold only the auto brightness
+         * switch, and {@link #anchor} is the top bar's icon. Stays as it was while no player is full screen.
+         */
+        private boolean topOnly;
         /** The long press speed switch in the right row, or null. Hidden first when the row does not fit. */
         private View holdSwitch;
         /** The bookmark switch in the top row, or null. Hidden first when the row does not fit. */
@@ -441,20 +447,23 @@ public final class PlayerOverlay {
             pageDark = null; // New views: color them on the next update.
             pageDarkFromText = false;
             builtLayout = layoutKey();
-            if (SeekButtons.isAvailable() && SeekButtons.isOn()) {
+            // Without the switch there is nothing to show on those players. The episode rows are built
+            // again, or an empty top row would keep update() from looking for the next player.
+            if (!AutoBrightness.isShown()) topOnly = false;
+            if (!topOnly && SeekButtons.isAvailable() && SeekButtons.isOn()) {
                 SeekButtons.addButtons(bottomLeft, this::currentPlayer, false);
             }
             if (SeekButtons.isAvailable() && SeekButtons.isPortraitOn()) {
                 SeekButtons.addButtons(portraitRow, this::currentPlayer, true);
             }
             holdSwitch = null;
-            if (SpeedBoost.isPlayerButtonShown()) {
+            if (!topOnly && SpeedBoost.isPlayerButtonShown()) {
                 holdSwitch = HoldSwitch.create(bottomRight.getContext());
                 bottomRight.addView(holdSwitch);
             }
-            MenuButtons.addButtons(bottomRight, this::currentPlayer);
+            if (!topOnly) MenuButtons.addButtons(bottomRight, this::currentPlayer);
             bookmarkSwitch = null;
-            if (Bookmarks.isAvailable()) {
+            if (!topOnly && Bookmarks.isAvailable()) {
                 bookmarkSwitch = BookmarkViews.topSwitch(topRight.getContext());
                 topRight.addView(bookmarkSwitch);
             }
@@ -463,7 +472,7 @@ public final class PlayerOverlay {
                 brightnessSwitch = AutoBrightness.topSwitch(topRight.getContext());
                 topRight.addView(brightnessSwitch);
             }
-            SubtitleButton.addButton(topRight, this::currentPlayer);
+            if (!topOnly) SubtitleButton.addButton(topRight, this::currentPlayer);
             portraitRow.setVisibility(portraitRow.getChildCount() > 0 ? View.VISIBLE : View.GONE);
             if (Bookmarks.isAvailable() && Bookmarks.isPortraitListOn()) {
                 bookmarkBar = new BookmarkViews.Bar(portraitColumn.getContext());
@@ -472,6 +481,19 @@ public final class PlayerOverlay {
                 if (portraitRow.getChildCount() > 0) params.topMargin = dp(8);
                 portraitColumn.addView(bookmarkBar, params);
             }
+        }
+
+        /** Builds the rows for the kind of player that is full screen now, if it changed. */
+        private void setTopOnly(boolean on) {
+            boolean wanted = on && AutoBrightness.isShown();
+            if (topOnly == wanted) return;
+            topOnly = wanted;
+            // Measured for the other kind of player.
+            anchor = new WeakReference<>(null);
+            lineCache = null;
+            topCache = null;
+            buildButtons();
+            Utils.logDebug("Player overlay: rows for " + (on ? "a premiere or live player" : "an episode"));
         }
 
         void rebuild() {
@@ -487,6 +509,8 @@ public final class PlayerOverlay {
 
         @Override
         public void onGlobalLayout() {
+            // The top bar is the only anchor there, and it may slide in after this layout.
+            if (topOnly) topRetriesLeft = TOP_RETRIES;
             update();
         }
 
@@ -519,9 +543,13 @@ public final class PlayerOverlay {
                     if (a == null || !a.isAttachedToWindow() || AppMenu.isKnownDrawerOpen(root) || resized) {
                         update();
                     } else {
-                        layer.setAlpha(effectiveAlpha(a));
+                        float alpha = effectiveAlpha(a);
+                        // The live controls stay mounted while hidden, and the title may have changed
+                        // with the programme meanwhile, without a layout pass.
+                        boolean appeared = topOnly && alpha > 0.5f && layer.getAlpha() <= 0.5f;
+                        layer.setAlpha(alpha);
                         followAnchor(a);
-                        if (topFaded && layer.getAlpha() > 0.5f) {
+                        if (appeared || topFaded && alpha > 0.5f) {
                             topFaded = false;
                             placeWhenSettled();
                         }
@@ -623,12 +651,18 @@ public final class PlayerOverlay {
                         && !pip) {
                     player = fullScreenPlayer();
                     if (player != null) {
-                        View cached = anchor.get();
-                        found = cached != null && activePlayer.get() == player && isAnchor(cached, player)
-                                ? cached : findAnchor(root, player);
+                        setTopOnly(!((PlayerAccess) player).patch_hasOsMediaControls());
+                        if (topOnly) {
+                            found = topBarIcon(player);
+                            if (found == null) scheduleTopRetry();
+                        } else {
+                            View cached = anchor.get();
+                            found = cached != null && activePlayer.get() == player && isAnchor(cached, player)
+                                    ? cached : findAnchor(root, player);
+                        }
                     }
                 }
-                if (player != null && found == null && !loggedNoAnchor) {
+                if (player != null && found == null && !topOnly && !loggedNoAnchor) {
                     loggedNoAnchor = true;
                     Utils.logDebug("Player overlay: full screen player without the episode controller row");
                 }
@@ -761,6 +795,14 @@ public final class PlayerOverlay {
             area.right -= Math.min(insets.getSystemWindowInsetRight(), insets.getStableInsetRight());
             area.bottom -= Math.min(insets.getSystemWindowInsetBottom(), insets.getStableInsetBottom());
             return area;
+        }
+
+        /** The icon the top row ends at (⋮), the anchor of {@link #topOnly}; null while it is not mounted. */
+        private View topBarIcon(View player) {
+            measure(topRight); // topBounds() looks for free space as high as the row.
+            int[] playerAt = new int[2];
+            player.getLocationInWindow(playerAt);
+            return topBounds(player, playerAt) == null ? null : topIcon.get();
         }
 
         /** The controller's "에피소드" button (see {@link #isAnchor}), or null. */
@@ -1988,8 +2030,11 @@ public final class PlayerOverlay {
             topFaded = effectiveAlpha(iconView) <= 0.5f;
             for (int i = 0; i < items.size(); i++) {
                 int[] item = items.get(i);
-                if (item[1] <= icon[0] && item[2] <= centerY && item[3] >= centerY && item[1] > start
-                        && (topFaded ? !isBoostLabel(item, middle) : effectiveAlpha(views.get(i)) > 0.01f)) start = item[1];
+                // The premiere's title view is as wide as the bar allows, however short the title is
+                // (158..2182 with the ⋮ at 2219, chat-probe tree-full).
+                int right = topOnly ? drawnRight(views.get(i), item) : item[1];
+                if (item[1] <= icon[0] && item[2] <= centerY && item[3] >= centerY && right > start
+                        && (topFaded ? !isBoostLabel(item, middle) : effectiveAlpha(views.get(i)) > 0.01f)) start = right;
             }
             topMissing = false;
             // The line below, for a row that does not fit beside the title: up to the right edge of the
@@ -2021,6 +2066,15 @@ public final class PlayerOverlay {
             return result;
         }
 
+        /** Window x where the text of a text view ends; the right edge of any other view. */
+        private static int drawnRight(View view, int[] item) {
+            android.text.Layout text = view instanceof TextView ? ((TextView) view).getLayout() : null;
+            if (text == null) return item[1];
+            float right = 0;
+            for (int line = 0; line < text.getLineCount(); line++) right = Math.max(right, text.getLineRight(line));
+            return Math.min(item[1], item[0] + ((TextView) view).getCompoundPaddingLeft() + (int) Math.ceil(right));
+        }
+
         /** A narrow item at the player's center: the title is wide there, or ends far left of it. */
         private boolean isBoostLabel(int[] item, int middle) {
             return item[1] - item[0] < dp(80) && Math.abs((item[0] + item[1]) / 2 - middle) < dp(60);
@@ -2033,6 +2087,9 @@ public final class PlayerOverlay {
         private void collectTop(View view, View skip, int bandTop, int bandBottom, List<int[]> out,
                 List<View> views) {
             if (view == layer || view == skip || view.getVisibility() != View.VISIBLE) return;
+            // Full screen chat keeps the app's chat list mounted with no height below the premiere. The
+            // list is inverted, so its undrawn rows lie over the top bar by their window positions.
+            if (topOnly && view instanceof android.widget.ScrollView && view.getHeight() == 0) return;
             boolean text = view instanceof TextView && hasAnyText(view, 0);
             if ((view.isClickable() || text) && view.getWidth() > 0) {
                 int[] at = new int[2];
