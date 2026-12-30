@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.7.0-dev.2",
+  "version": "1.7.0-dev.3",
   "patches": [
     {
       "name": "Auto brightness switch",
@@ -461,7 +461,7 @@
     },
     {
       "name": "Playback bookmarks",
-      "description": "플레이어에서 재생 위치를 초 단위로 북마크합니다. 플레이어 위에 끌어서 옮길 수 있는 북마크 버튼을 두고, 짧게 누르면 지금 위치를 추가하고 길게 누르면 마지막으로 추가한 북마크를 지웁니다. 가로 전체 화면 위쪽(자막 버튼 왼쪽)의 스위치로 버튼을 켜고 끕니다. 북마크는 에피소드마다 따로 저장되고 세로 플레이어의 에피소드 목록 아래에 보입니다. 누르면 그 위치로 이동합니다. 모먼트 만들기가 있는 3.124.0에서는 길게 누르면 그 위치에서 모먼트 만들기를 열고, 모먼트 만들기 화면에도 북마크를 보여 줍니다. 패치 설정에서 JSON으로 백업하고 복원할 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "description": "플레이어에서 재생 위치를 초 단위로 북마크합니다. 플레이어 위에 끌어서 옮길 수 있는 북마크 버튼을 두고, 짧게 누르면 지금 위치를 추가하고 길게 누르면 마지막으로 추가한 북마크를 지웁니다. 가로 전체 화면 위쪽(자막 버튼 왼쪽)의 스위치로 버튼을 켜고 끕니다. OLED 화면의 번인을 줄이기 위해 일정 시간 입력이 없으면 버튼이 투명해지며, 대기 시간과 투명도는 패치 설정에서 바꿀 수 있습니다. 북마크는 에피소드마다 따로 저장되고 세로 플레이어의 에피소드 목록 아래에 보입니다. 누르면 그 위치로 이동합니다. 모먼트 만들기가 있는 3.124.0에서는 길게 누르면 그 위치에서 모먼트 만들기를 열고, 모먼트 만들기 화면에도 북마크를 보여 줍니다. 패치 설정에서 JSON으로 백업하고 복원할 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": true,
       "category": null,
       "compatiblePackages": [

@@ -1,3 +1,9 @@
+## [1.7.0-dev.3](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.2...v1.7.0-dev.3) (2026-12-30)
+
+### ✨ New Features
+
+* **Laftel - Playback bookmarks:** 일정 시간 입력이 없으면 북마크 버튼을 투명하게 표시 ([b409fd7](https://github.com/hanabi-flex/laftel-patches/commit/b409fd77852223dbea90db2676754439afa745f1))
+
 ## [1.7.0-dev.2](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.1...v1.7.0-dev.2) (2026-12-30)
 
 ### ✨ New Features
