@@ -470,6 +470,7 @@ final class PatchSettingsScreen {
                     player.addView(instantSwitchRow("화질 버튼",
                             "가로 전체 화면에서 컨트롤이 보일 때 오른쪽 아래에 현재 화질을 보여 주는 버튼을 둡니다. "
                                     + "누르면 라프텔의 화질 설정 목록이 열립니다. "
+                                    + "실시간 방송에서도 나타나며, 이때는 현재 화질 없이 '화질'로만 표시합니다. "
                                     + "다운로드한 에피소드는 화질이 고정되어 있어 버튼을 숨깁니다.",
                             MenuButtons.isQualityOn(), MenuButtons::setQualityOn));
                     player.addView(instantSwitchRow("재생 속도 버튼",
