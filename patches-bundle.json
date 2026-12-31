@@ -1,7 +1,7 @@
 {
-  "created_at": "2026-12-31T06:40:56",
-  "description": "## [1.7.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-31)\n\n### ✨ New Features\n\n* **Laftel - Title clipboard:** 작품명을 모아 두고 댓글과 신작톡에 바로 넣는 작품명 클립보드 추가 ([883e5d4](https://github.com/hanabi-flex/laftel-patches/commit/883e5d4dd9d18b6e7854360b970e6bc9f791f249))",
-  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.7.0-dev.5/patches-1.7.0-dev.5.mpp",
+  "created_at": "2026-12-31T08:38:14",
+  "description": "## [1.7.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-31)\n\n### ✨ New Features\n\n* **Laftel - Title clipboard:** 댓글 시간 도구와 창을 하나로 합치고 JSON 가져오기·내보내기 추가 ([1a7afd3](https://github.com/hanabi-flex/laftel-patches/commit/1a7afd3a0bfda0ab811fbcf84b7f2483efd64fed))",
+  "download_url": "https://github.com/hanabi-flex/laftel-patches/releases/download/v1.7.0-dev.6/patches-1.7.0-dev.6.mpp",
   "signature_download_url": "",
-  "version": "1.7.0-dev.5"
+  "version": "1.7.0-dev.6"
 }
