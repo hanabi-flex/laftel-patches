@@ -1,3 +1,11 @@
+## [1.7.0-dev.7](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.6...v1.7.0-dev.7) (2026-12-31)
+
+### ✨ New Features
+
+* **Laftel - Full screen chat:** 채팅 접기와 닫은 뒤 다시 여는 둥근 버튼 추가 ([d9e86d3](https://github.com/hanabi-flex/laftel-patches/commit/d9e86d3790f7b5c17d02809236b44c277e67bb1a))
+* **Laftel - Patch settings:** 앱을 시작할 때 새 정식 버전과 공지를 알려 주는 창 추가 ([b05f0b2](https://github.com/hanabi-flex/laftel-patches/commit/b05f0b203d855a34eb6df8709b1add2a0da9c652))
+* **Laftel - Title clipboard:** 댓글 도구 창 접기와 닫은 뒤 다시 여는 둥근 버튼 추가 ([9e7ec8c](https://github.com/hanabi-flex/laftel-patches/commit/9e7ec8c36349cd1ffb087a02fe6e99125c0a8d1d))
+
 ## [1.7.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-31)
 
 ### ✨ New Features
