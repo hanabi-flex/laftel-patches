@@ -317,6 +317,7 @@
 | [docs/react-native-hermes.md](docs/react-native-hermes.md) | JS 쪽 기능을 바꾸려 할 때, CodePush·네트워크 훅을 다룰 때 |
 | [docs/workflow.md](docs/workflow.md) | 빌드·패치·설치가 안 될 때, 처음 환경을 만들 때 |
 | [docs/device-testing.md](docs/device-testing.md) | 에뮬레이터 사본을 만들고 Codex CLI로 기기 테스트할 때 |
+| [docs/announcement.md](docs/announcement.md) | 앱에 공지를 띄우거나 내릴 때 |
 | [docs/analysis/README.md](docs/analysis/README.md) | 분석 결과를 기록할 때 |
 | [scripts/analysis/README.md](scripts/analysis/README.md) | 정적 분석 CLI 사용법 |
 | [docs/reference/template-README.md](docs/reference/template-README.md) | 원본 템플릿의 릴리스·서명·이슈 triage 설정 |

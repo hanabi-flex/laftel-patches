@@ -515,12 +515,13 @@ final class PatchSettingsScreen {
                         + "표시가 어긋나거나 일부 기능이 동작하지 않을 수 있습니다."));
                 chat.addView(instantSwitchRow("채팅 표시",
                         "같이보기를 가로 전체 화면으로 볼 때 영상 위에 채팅과 입력란을 보여 줍니다. "
-                                + "끄면 채팅 자리에 '채팅' 스위치만 남고, 그 스위치로 다시 켤 수 있습니다.",
+                                + "끄거나 채팅의 ✕를 누르면 둥근 채팅 버튼만 남고, 그 버튼을 누르면 다시 나타납니다.",
                         FullScreenChat.isShown(), FullScreenChat::setShown));
                 chat.addView(modeRow("글자 크기", FullScreenChat.FONT_SIZES, FullScreenChat::getFontSize,
                         FullScreenChat::describeFontSize, FullScreenChat::setFontSize, "Full screen chat font"));
                 chat.addView(note("채팅 위쪽 막대(• • •)를 끌면 채팅을 옮기고, 막대 오른쪽 끝의 ◢를 끌면 "
-                        + "폭과 높이를 바꿉니다. 위치와 크기는 저장됩니다. "
+                        + "폭과 높이를 바꿉니다. 화살표를 누르면 채팅 목록을 접어 입력란만 남깁니다. "
+                        + "둥근 채팅 버튼도 끌어서 옮길 수 있습니다. 위치와 크기는 저장됩니다. "
                         + "화면 위·아래의 컨트롤 줄(닫기, 메뉴, 전체 화면 나가기 버튼)은 가리지 않도록 그 사이에서만 움직입니다. "
                         + "채팅을 입력하는 동안이나 화면이 아주 낮을 때(화면 분할)에는 자리를 만들기 위해 위쪽 줄을 가릴 수 있습니다."));
                 chat.addView(linkRow("위치와 크기 초기화", () -> {
@@ -579,7 +580,11 @@ final class PatchSettingsScreen {
                         "작품 상세 화면의 공유 버튼 왼쪽 버튼으로 작품명을 추가하거나 삭제합니다. "
                                 + "플레이어 화면의 댓글, 신작톡 글과 댓글을 입력하는 동안 추가한 작품명이 작은 창에 표시되고, "
                                 + "누르면 입력란에 들어갑니다. 위쪽 막대(• • •)를 끌면 창을 옮기고, "
-                                + "오른쪽 아래 모서리를 끌면 크기를 바꿉니다. 휴대전화의 클립보드(복사·붙여넣기)와는 별개입니다.",
+                                + "오른쪽 아래 모서리를 끌면 크기를 바꿉니다. "
+                                + "✕를 누르면 둥근 버튼만 남고, 그 버튼을 누르면 다시 나타납니다. "
+                                + (CommentTimestamps.isAvailable()
+                                ? "댓글 시간 도구와 함께 표시될 때는 화살표를 눌러 작품명 목록만 접을 수 있습니다. " : "")
+                                + "휴대전화의 클립보드(복사·붙여넣기)와는 별개입니다.",
                         TitleClipboard.isOn(), TitleClipboard::setOn));
                 clipboard.addView(instantSwitchRow("시청 기록·보고싶다·다 본 작품 표시",
                         "보관함에서 열어 본 목록의 작품명을 이 기기에 저장해 두고 창에서 고를 수 있게 합니다. "
@@ -634,6 +639,20 @@ final class PatchSettingsScreen {
                         TextCopy.isOn(), TextCopy::setOn));
                 copy.addView(copyScopeRow());
                 copy.addView(copyItemsRow());
+            }
+
+            // Popups at the app's start.
+            if (StartupNotices.isAvailable()) {
+                LinearLayout notices = section(list, "알림");
+                notices.addView(instantSwitchRow("신규 업데이트 알림",
+                        "새 정식 버전의 패치가 나오면 앱을 시작할 때 바뀐 점을 창으로 알려 줍니다. "
+                                + "사전 릴리스(dev)는 알리지 않습니다.",
+                        StartupNotices.isUpdatesOn(), StartupNotices::setUpdatesOn));
+                notices.addView(instantSwitchRow("공지",
+                        "패치 제작자가 올린 공지가 있으면 앱을 시작할 때 창으로 보여 줍니다.",
+                        StartupNotices.isAnnouncementsOn(), StartupNotices::setAnnouncementsOn));
+                notices.addView(note("앱을 시작할 때 GitHub의 패치 저장소에서 파일을 읽어 확인합니다. "
+                        + "계정이나 시청 정보는 보내지 않습니다. 둘 다 끄면 접속하지 않습니다."));
             }
 
             // Patch information.
@@ -1798,7 +1817,7 @@ final class PatchSettingsScreen {
         }
     }
 
-    private static Typeface font(Context context, String name, int fallbackStyle) {
+    static Typeface font(Context context, String name, int fallbackStyle) {
         try {
             if (Build.VERSION.SDK_INT >= 26) {
                 int id = context.getResources().getIdentifier(name, "font", context.getPackageName());
