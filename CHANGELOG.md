@@ -1,3 +1,9 @@
+## [1.7.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-31)
+
+### ✨ New Features
+
+* **Laftel - Title clipboard:** 작품명을 모아 두고 댓글과 신작톡에 바로 넣는 작품명 클립보드 추가 ([883e5d4](https://github.com/hanabi-flex/laftel-patches/commit/883e5d4dd9d18b6e7854360b970e6bc9f791f249))
+
 ## [1.7.0-dev.4](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.3...v1.7.0-dev.4) (2026-12-30)
 
 ### ✨ New Features

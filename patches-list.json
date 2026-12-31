@@ -1,6 +1,6 @@
 {
   "NOTE": "Do NOT manually edit this file. This file is automatically updated when semantic release (release.yml) runs. Manually editing this file can break your releases and break third party tools that use this file. If you are not using semantic release, then on every release regenerate this file by running \"./gradlew generatePatchesList\" and commit patches-list.json with patches-bundle.json",
-  "version": "1.7.0-dev.4",
+  "version": "1.7.0-dev.5",
   "patches": [
     {
       "name": "Auto brightness switch",
@@ -678,6 +678,42 @@
     {
       "name": "Tab order",
       "description": "패치 설정에서 하단 탭 순서를 바꿀 수 있게 합니다. 기본 순서는 홈, 태그검색, 스토어, 보관함(또는 루프), MY입니다. 패치한 내용이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
+      "default": true,
+      "category": null,
+      "compatiblePackages": [
+        {
+          "packageName": "laftel.net.laftel",
+          "name": "라프텔",
+          "description": null,
+          "apkFileType": "APKS",
+          "appIconColor": "#816BFF",
+          "signatures": [
+            "8cdf46afefacca09429e6700538fdec1268bd717b4a3fdf37b7b3046eac08990"
+          ],
+          "formFactor": "MOBILE",
+          "targets": [
+            {
+              "version": "3.126.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": 32,
+              "description": null
+            },
+            {
+              "version": "3.124.0",
+              "versionCodes": null,
+              "isExperimental": false,
+              "minSdk": null,
+              "description": null
+            }
+          ]
+        }
+      ],
+      "options": []
+    },
+    {
+      "name": "Title clipboard",
+      "description": "작품 상세 화면의 공유 버튼 왼쪽에 작품명을 클립보드에 추가하거나 삭제하는 버튼을 둡니다. 플레이어 화면의 댓글, 신작톡 글과 댓글을 입력하는 동안 추가한 작품명을 작은 창에 띄우고, 누르면 입력란에 넣습니다. 창은 끌어서 옮기고 크기를 바꿀 수 있습니다. 보관함에서 열어 본 시청 기록, 보고싶다, 다 본 작품도 창에서 고를 수 있습니다. 패치 설정 항목이 덮어쓰이지 않도록 라프텔 앱 내부 업데이트(CodePush)를 끕니다. Play 스토어 업데이트와는 관계없습니다.",
       "default": true,
       "category": null,
       "compatiblePackages": [
