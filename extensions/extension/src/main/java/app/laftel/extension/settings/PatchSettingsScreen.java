@@ -49,7 +49,6 @@ import java.util.function.IntSupplier;
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
 import app.laftel.extension.clipboard.TitleClipboard;
-import app.laftel.extension.player.BookmarkBackup;
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.AutoBrightness;
 import app.laftel.extension.player.PlaybackSpeeds;
@@ -553,7 +552,9 @@ final class PatchSettingsScreen {
                                 + "'현재' 버튼을 누르면 지금 재생 시점이 댓글에 '12:34'처럼 들어갑니다. "
                                 + (Bookmarks.isAvailable() ? "아래의 북마크를 누르면 그 시간이 들어갑니다. " : "")
                                 + "1초(s)·1프레임(f) 이동 버튼으로 장면을 맞출 수 있습니다. "
-                                + "위쪽 막대(• • •)를 끌면 원하는 곳으로 옮깁니다.",
+                                + "위쪽 막대(• • •)를 끌면 원하는 곳으로 옮깁니다."
+                                + (TitleClipboard.isAvailable()
+                                ? " 작품명 클립보드가 켜져 있으면 따로 띄우지 않고 그 창 안에 함께 표시합니다." : ""),
                         CommentTimestamps.isOn(), CommentTimestamps::setOn));
                 comment.addView(linkRow("위치 초기화", () -> {
                     boolean saved = false;
@@ -585,6 +586,14 @@ final class PatchSettingsScreen {
                                 + "패치가 목록을 따로 불러오지는 않으므로 보관함에서 본 만큼만 표시됩니다. "
                                 + "끄면 저장한 목록을 지웁니다.",
                         TitleClipboard.isListsOn(), TitleClipboard::setListsOn));
+                clipboard.addView(countRow("추가한 작품", () -> {
+                    int count = TitleClipboard.count();
+                    return count == 0 ? "없음" : count + "개";
+                }));
+                clipboard.addView(linkRow("가져오기 / 내보내기", () -> showBackup(TitleClipboard.BACKUP)));
+                clipboard.addView(note("직접 추가한 작품명만 JSON으로 복사하거나 파일로 내보냅니다. "
+                        + "붙여넣거나 파일에서 가져온 뒤 저장하면 그 내용으로 바뀝니다. "
+                        + "시청 기록·보고싶다·다 본 작품은 들어가지 않습니다."));
                 clipboard.addView(linkRow("창 위치·크기 초기화", () -> {
                     boolean saved = false;
                     try {
@@ -695,8 +704,8 @@ final class PatchSettingsScreen {
                     SwipeControls::describeDelay, SwipeControls::setHideDelay, "Swipe hide delay"));
         }
 
-        /** Keeps the import sink while the popup is open (BookmarkBackup holds it weakly). */
-        BookmarkBackup.TextSink bookmarkSink;
+        /** Keeps the import sink while the popup is open (JsonBackup holds it weakly). */
+        JsonBackup.TextSink backupSink;
 
         private void buildBookmarkSection(LinearLayout body) {
             body.addView(instantSwitchRow("북마크 버튼",
@@ -725,34 +734,39 @@ final class PatchSettingsScreen {
                         Bookmarks.isMomentOn(), Bookmarks::setMomentOn));
             }
 
-            TextView countView = text("", 15, palette.textTertiary, regular);
-            LinearLayout countRow = new LinearLayout(activity);
-            countRow.setOrientation(LinearLayout.HORIZONTAL);
-            countRow.setGravity(Gravity.CENTER_VERTICAL);
-            countRow.setPadding(dp(16), dp(14), dp(16), dp(14));
-            countRow.setMinimumHeight(dp(52));
-            countRow.addView(text("저장된 북마크", 16, palette.text, regular),
-                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            countRow.addView(countView);
-            body.addView(countRow);
-            Runnable showCount = () -> {
+            body.addView(countRow("저장된 북마크", () -> {
                 int[] counts = Bookmarks.counts();
-                countView.setText(counts[1] == 0 ? "없음" : "에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개");
-            };
-            showCount.run();
-            refreshers.add(showCount);
-            body.addView(linkRow("가져오기 / 내보내기", this::showBookmarkBackup));
+                return counts[1] == 0 ? "없음" : "에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개";
+            }));
+            body.addView(linkRow("가져오기 / 내보내기", () -> showBackup(Bookmarks.BACKUP)));
             body.addView(note("북마크는 에피소드마다 따로 저장됩니다. '가져오기 / 내보내기'에서 JSON을 복사하거나 "
                     + "파일로 내보내고, 붙여넣거나 파일에서 가져온 뒤 저장하면 그 내용으로 바뀝니다. "
                     + "앱을 지우거나 데이터를 삭제하면 북마크도 지워지니 미리 백업해 두세요."));
         }
 
+        /** A row with what is saved now, kept up to date. */
+        private View countRow(String label, java.util.function.Supplier<String> count) {
+            TextView countView = text("", 15, palette.textTertiary, regular);
+            LinearLayout row = new LinearLayout(activity);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(16), dp(14), dp(16), dp(14));
+            row.setMinimumHeight(dp(52));
+            row.addView(text(label, 16, palette.text, regular),
+                    new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(countView);
+            Runnable showCount = () -> countView.setText(count.get());
+            showCount.run();
+            refreshers.add(showCount);
+            return row;
+        }
+
         /**
          * The import/export popup: the backup JSON in an editable box, and 파일로 내보내기,
-         * 파일에서 가져오기 (fills the box), 복사하기, 취소, 저장 (replaces the bookmarks with
+         * 파일에서 가져오기 (fills the box), 복사하기, 취소, 저장 (replaces what is saved with
          * the box's text).
          */
-        private void showBookmarkBackup() {
+        private void showBackup(JsonBackup.Source source) {
             Dialog popup = new Dialog(activity, android.R.style.Theme_DeviceDefault_Dialog_NoActionBar);
             int panelColor = dark ? 0xFF1E1E1E : 0xFFFFFFFF;
             int boxColor = dark ? 0xFF2A2A2A : 0xFFF2F2F2;
@@ -768,7 +782,7 @@ final class PatchSettingsScreen {
             panel.addView(title, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-            String original = Bookmarks.toJson();
+            String original = source.toJson();
             EditText box = new EditText(activity);
             box.setText(original);
             box.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
@@ -796,19 +810,19 @@ final class PatchSettingsScreen {
             files.addView(popupButton("파일로 내보내기", buttonColor, palette.text, () -> {
                 String json = box.getText().toString();
                 try {
-                    Bookmarks.validate(json);
+                    source.validate(json);
                 } catch (org.json.JSONException ex) {
-                    BookmarkBackup.notABackup(activity, ex);
+                    JsonBackup.notABackup(activity, source, ex);
                     return;
                 }
-                BookmarkBackup.exportFile(activity, json);
+                JsonBackup.exportFile(activity, source, json);
             }), popupWeight(1f, 0));
-            bookmarkSink = box::setText;
+            backupSink = box::setText;
             files.addView(popupButton("파일에서 가져오기", buttonColor, palette.text,
-                    () -> BookmarkBackup.importFile(activity, bookmarkSink)), popupWeight(1f, dp(12)));
+                    () -> JsonBackup.importFile(activity, source, backupSink)), popupWeight(1f, dp(12)));
 
             actions.addView(popupButton("복사하기", buttonColor, palette.text,
-                    () -> BookmarkBackup.copyToClipboard(activity, box.getText().toString())), popupWeight(1.3f, 0));
+                    () -> JsonBackup.copyToClipboard(activity, source, box.getText().toString())), popupWeight(1.3f, 0));
             actions.addView(popupButton("취소", buttonColor, palette.text, popup::dismiss), popupWeight(1f, dp(12)));
             actions.addView(popupButton("저장", dark ? 0xFFFFFFFF : 0xFF121212, dark ? 0xFF121212 : 0xFFFFFFFF, () -> {
                 String json = box.getText().toString();
@@ -817,15 +831,16 @@ final class PatchSettingsScreen {
                     return;
                 }
                 try {
-                    int[] counts = Bookmarks.replace(json);
-                    Utils.logInfo("Bookmarks: replaced from the popup, " + counts[1] + " bookmarks");
-                    Toast.makeText(activity, counts[1] == 0 ? "북마크를 모두 지웠습니다."
-                            : "저장했습니다: 에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개",
-                            Toast.LENGTH_LONG).show();
+                    String message = source.replace(json);
+                    if (message == null) {
+                        showSaveFailed();
+                        return;
+                    }
+                    Toast.makeText(activity, message, Toast.LENGTH_LONG).show();
                     refreshAll();
                     popup.dismiss();
                 } catch (org.json.JSONException ex) {
-                    BookmarkBackup.notABackup(activity, ex);
+                    JsonBackup.notABackup(activity, source, ex);
                 }
             }), popupWeight(1f, dp(12)));
 
@@ -839,10 +854,10 @@ final class PatchSettingsScreen {
             panel.addView(actions, actionsParams);
 
             popup.setContentView(panel);
-            BookmarkBackup.TextSink popupSink = bookmarkSink;
+            JsonBackup.TextSink popupSink = backupSink;
             popup.setOnDismissListener(d -> {
-                BookmarkBackup.clearSink(popupSink);
-                if (bookmarkSink == popupSink) bookmarkSink = null;
+                JsonBackup.clearSink(popupSink);
+                if (backupSink == popupSink) backupSink = null;
             });
             Window window = popup.getWindow();
             if (window != null) {
@@ -852,7 +867,7 @@ final class PatchSettingsScreen {
                 window.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
             }
             popup.show();
-            Utils.logDebug("Bookmarks: import/export popup shown");
+            Utils.logDebug("Backup: popup shown for " + source.fileName());
         }
 
         private TextView popupButton(String label, int background, int color, Runnable action) {
@@ -868,7 +883,7 @@ final class PatchSettingsScreen {
                 try {
                     action.run();
                 } catch (Throwable ex) {
-                    Utils.logException("Bookmarks: popup action failure", ex);
+                    Utils.logException("Backup: popup action failure", ex);
                 }
             });
             return button;

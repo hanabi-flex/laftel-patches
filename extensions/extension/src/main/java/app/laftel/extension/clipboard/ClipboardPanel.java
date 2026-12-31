@@ -47,16 +47,21 @@ import app.laftel.extension.text.TextInsert;
  * The floating window with the clipboard's titles and, as far as the app has loaded them, the user's
  * 시청 기록, 보고싶다 and 다 본 작품. It is there while a comment or 신작톡 input has focus. A tap on a title
  * puts it into the input; the bar on top moves the window and its bottom right corner resizes it.
+ *
+ * <p>On the player page it also holds the tools of the Comment timestamps patch
+ * ({@link CommentTimestamps#docked}), so that there is one window for both.
  */
 final class ClipboardPanel {
 
     private static final String PREF_WINDOW = "clipboard.window_";
     private static final String[] ORIENTATIONS = {"port", "side"};
-    /** Top left corner as fractions of the layer, size in dp. */
+    /** Top left corner as fractions of the layer, size in dp (the height without the time tools). */
     private static final String[] PLACE = {"_x", "_y", "_w", "_h"};
 
     private static final float DEFAULT_WIDTH = 300;
     private static final float DEFAULT_HEIGHT = 240;
+    /** With the time tools on top, so that the whole window stays below a phone's player. */
+    private static final float DEFAULT_HEIGHT_WITH_TOOLS = 200;
     private static final float MIN_WIDTH = 180;
     private static final float MIN_HEIGHT = 150;
 
@@ -83,6 +88,9 @@ final class ClipboardPanel {
 
     private final ClipboardHost host;
     private final LinearLayout view;
+    private final TextView name;
+    /** The time tools, on the player page. */
+    private final FrameLayout tools;
     private final HorizontalScrollView tabScroller;
     private final TextView[] chips = new TextView[TABS.length];
     private final ListView list;
@@ -120,18 +128,23 @@ final class ClipboardPanel {
         LinearLayout bar = new LinearLayout(context);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        TextView name = label(context, "• • •   작품명 클립보드", 12, 0xB3FFFFFF);
+        name = label(context, "", 12, 0xB3FFFFFF);
+        name.setSingleLine(true);
         name.setPadding(host.dp(14), 0, 0, 0);
-        name.setContentDescription("작품명 클립보드 창. 끌어서 옮기기");
         bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         TextView close = label(context, "✕", 14, 0xCCFFFFFF);
         close.setGravity(Gravity.CENTER);
-        close.setContentDescription("작품명 클립보드 창 닫기");
+        close.setContentDescription("창 닫기");
         close.setBackground(ripple(null));
         close.setOnClickListener(v -> guard("close", this::close));
         bar.addView(close, new LinearLayout.LayoutParams(host.dp(44), ViewGroup.LayoutParams.MATCH_PARENT));
         bar.setOnTouchListener(new Drag(false));
         view.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(36)));
+
+        tools = new FrameLayout(context);
+        view.addView(tools, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        showTools(null);
 
         list = new ListView(context);
         tabScroller = new HorizontalScrollView(context);
@@ -188,7 +201,7 @@ final class ClipboardPanel {
         bottom.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View grip = new View(context);
         grip.setBackground(new Grip(host.dp(1)));
-        grip.setContentDescription("작품명 클립보드 창 크기 조절");
+        grip.setContentDescription("창 크기 조절");
         grip.setOnTouchListener(new Drag(true));
         bottom.addView(grip, new LinearLayout.LayoutParams(host.dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
         view.addView(bottom, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, host.dp(30)));
@@ -198,7 +211,8 @@ final class ClipboardPanel {
             // back gesture. Only those parts: the system allows 200dp per edge.
             view.addOnLayoutChangeListener((v, left, top, right, end, oldLeft, oldTop, oldRight, oldEnd) -> {
                 int width = right - left;
-                int head = tabScroller.getVisibility() == View.VISIBLE ? tabScroller.getBottom() : bar.getBottom();
+                int head = tabScroller.getVisibility() == View.VISIBLE ? tabScroller.getBottom()
+                        : tools.getVisibility() == View.VISIBLE ? tools.getBottom() : bar.getBottom();
                 v.setSystemGestureExclusionRects(Arrays.asList(
                         new Rect(0, 0, width, head), new Rect(0, bottom.getTop(), width, end - top)));
             });
@@ -244,6 +258,8 @@ final class ClipboardPanel {
             }
             input = new WeakReference<>((EditText) focused);
             if (dragging) return;
+            View timeTools = CommentTimestamps.docked(host.root);
+            if (timeTools != tools.getChildAt(0)) showTools(timeTools);
             String key = tab + "#" + TitleClipboard.version() + "#" + WatchLists.version() + "#"
                     + TitleClipboard.isListsOn();
             if (!key.equals(builtKey)) {
@@ -277,8 +293,29 @@ final class ClipboardPanel {
         hide();
     }
 
+    /** Takes the Comment timestamps tools in, or drops them (null). */
+    private void showTools(View timeTools) {
+        tools.removeAllViews();
+        if (timeTools != null) {
+            if (timeTools.getParent() instanceof ViewGroup) ((ViewGroup) timeTools.getParent()).removeView(timeTools);
+            tools.addView(timeTools);
+        }
+        tools.setVisibility(timeTools == null ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) tools.getLayoutParams();
+        params.bottomMargin = timeTools == null ? 0 : host.dp(6);
+        String title = timeTools == null ? "작품명 클립보드" : "댓글 도구";
+        name.setText("• • •   " + title);
+        name.setContentDescription(title + " 창. 끌어서 옮기기");
+    }
+
+    /** Height the time tools add to the window. */
+    private int toolsHeight() {
+        View timeTools = tools.getChildAt(0);
+        return timeTools == null ? 0 : timeTools.getLayoutParams().height + host.dp(6);
+    }
+
     /** The player page's comment and reply input, or one of 신작톡's inputs. */
-    private static boolean isTarget(View view) {
+    static boolean isTarget(View view) {
         if (!(view instanceof EditText)) return false;
         CharSequence label = view.getContentDescription();
         if (label != null && INPUT_LABELS.contains(label.toString().trim())) return true;
@@ -454,19 +491,22 @@ final class ClipboardPanel {
         for (int i = 0; i < saved.length; i++) saved[i] = prefs == null ? -1f : prefs.getFloat(key(i), -1f);
 
         int[] rows = rows();
+        int extra = toolsHeight();
+        int least = host.dp(MIN_HEIGHT) + extra;
         int w = Math.min(width, host.dp(saved[2] > 0 ? saved[2] : DEFAULT_WIDTH));
-        int h = Math.min(rows[1] - rows[0], host.dp(saved[3] > 0 ? saved[3] : DEFAULT_HEIGHT));
+        float defaultHeight = extra > 0 ? DEFAULT_HEIGHT_WITH_TOOLS : DEFAULT_HEIGHT;
+        int h = Math.min(rows[1] - rows[0], host.dp(saved[3] > 0 ? saved[3] : defaultHeight) + extra);
         float x;
         float y;
         if (saved[0] >= 0 && saved[1] >= 0) {
             x = saved[0] * width;
             y = Math.max(rows[0], saved[1] * height);
             // Where the keyboard leaves less room: lower first, and only then further up.
-            h = Math.min(h, Math.max(host.dp(MIN_HEIGHT), Math.round(rows[1] - y)));
+            h = Math.min(h, Math.max(least, Math.round(rows[1] - y)));
             h = Math.min(h, rows[1] - rows[0]);
         } else {
             int margin = host.dp(8);
-            int limit = defaultBottom(rows, rows[0] + host.dp(MIN_HEIGHT) + margin) - margin;
+            int limit = defaultBottom(rows, rows[0] + least + margin) - margin;
             h = Math.min(h, limit - rows[0]);
             x = width - w - margin;
             y = limit - h;
@@ -475,8 +515,8 @@ final class ClipboardPanel {
     }
 
     /**
-     * Above an input at the bottom (and the Comment timestamps panel over it), else above the keyboard.
-     * With less room than down to {@code least}, over that panel, and over the input only as a last resort.
+     * Above an input at the bottom, else above the keyboard. With less room than down to {@code least}
+     * also above the keyboard, over the input.
      */
     private int defaultBottom(int[] rows, int least) {
         EditText target = input.get();
@@ -486,9 +526,6 @@ final class ClipboardPanel {
         int top = at[1] - host.origin()[1];
         if (top + target.getHeight() / 2 < (rows[0] + rows[1]) / 2) return rows[1];
         int bottom = Math.min(rows[1], top - host.dp(16));
-        int timestamps = CommentTimestamps.defaultPanelTop(host.root);
-        int above = timestamps < 0 ? bottom : Math.min(bottom, timestamps - host.origin()[1]);
-        if (above >= least) return above;
         return bottom >= least ? bottom : rows[1];
     }
 
@@ -534,7 +571,7 @@ final class ClipboardPanel {
         SharedPreferences.Editor editor = prefs.edit()
                 .putFloat(key(0), view.getTranslationX() / width)
                 .putFloat(key(1), view.getTranslationY() / height);
-        if (size) editor.putFloat(key(2), params.width / density).putFloat(key(3), params.height / density);
+        if (size) editor.putFloat(key(2), params.width / density).putFloat(key(3), (params.height - toolsHeight()) / density);
         editor.apply();
         Utils.logDebug("Title clipboard: window at " + Math.round(view.getTranslationX()) + ","
                 + Math.round(view.getTranslationY()) + " " + params.width + "x" + params.height);
@@ -607,7 +644,7 @@ final class ClipboardPanel {
                 float maxWidth = width - startX;
                 float maxHeight = rows[1] - startY;
                 float w = Math.min(maxWidth, Math.max(host.dp(MIN_WIDTH), startWidth + dx));
-                float h = Math.min(maxHeight, Math.max(host.dp(MIN_HEIGHT), startHeight + dy));
+                float h = Math.min(maxHeight, Math.max(host.dp(MIN_HEIGHT) + toolsHeight(), startHeight + dy));
                 apply(startX, startY, Math.round(w), Math.round(h));
             } else {
                 apply(Math.max(0, Math.min(width - startWidth, startX + dx)),

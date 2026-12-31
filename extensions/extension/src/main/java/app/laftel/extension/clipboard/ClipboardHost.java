@@ -74,6 +74,10 @@ public final class ClipboardHost {
         panel.update();
     }
 
+    void refreshPanel() {
+        panel.schedule(0);
+    }
+
     /** Before something of the layer is shown: above the app's views, and in the content at all. */
     void toFront() {
         if (layer.getParent() == null) {
@@ -84,8 +88,7 @@ public final class ClipboardHost {
     }
 
     /**
-     * Above the other patch overlays too, for the window: it may lie over the Comment timestamps panel
-     * or the bookmark button. They do not swap back (needsFront ignores patch overlays).
+     * Above the other patch overlays too, for the window: it may lie over the bookmark button. They do not swap back (needsFront ignores patch overlays).
      */
     void toTop() {
         toFront();

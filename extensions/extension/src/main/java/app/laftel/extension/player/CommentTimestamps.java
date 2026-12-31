@@ -31,6 +31,7 @@ import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 
+import app.laftel.extension.clipboard.TitleClipboard;
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
 import app.laftel.extension.text.TextInsert;
@@ -40,6 +41,9 @@ import app.laftel.extension.text.TextInsert;
  * panel over the page adds a time such as {@code 12:34} to the comment: the playback position, or one
  * of the episode's bookmarks (when the Playback bookmarks patch is applied too). It also has the
  * 1 second and 1 frame seek buttons of {@link SeekButtons}, to find the moment while typing.
+ *
+ * <p>With the Title clipboard patch on too there is one window for both: the same tools are then a part
+ * of the clipboard's window ({@link #docked}), and the panel here stays away.
  *
  * <p>The time is plain text put at the cursor of the app's own input; the app links times of this
  * form in comments by itself (its placeholder suggests "14:21"). Nothing is sent from here.
@@ -154,18 +158,12 @@ public final class CommentTimestamps {
     }
 
     /**
-     * Window y of the panel's top edge while it is shown at its default place above the comment input;
-     * -1 when it is hidden or the user moved it. The Title clipboard window goes above it.
+     * The tools for the Title clipboard window, while they belong there; else null. The height in its
+     * layout parameters is fixed.
      */
-    public static int defaultPanelTop(View root) {
+    public static View docked(View root) {
         Host host = Host.find(root);
-        if (host == null || host.layer.getVisibility() != View.VISIBLE || host.panel.getHeight() == 0
-                || host.dragging) return -1;
-        SharedPreferences prefs = PatchSettings.prefs();
-        if (prefs != null && prefs.contains(PREF_Y + host.placeKey())) return -1;
-        int[] at = new int[2];
-        host.panel.getLocationInWindow(at);
-        return at[1];
+        return host != null && host.dockShown ? host.dock : null;
     }
 
     private static boolean isTimeChar(char c) {
@@ -184,6 +182,10 @@ public final class CommentTimestamps {
         private final LinearLayout steps;
         private final LinearLayout bookmarks;
         private final HorizontalScrollView scroller;
+        /** Holds {@link #row} and {@link #scroller} instead of the panel while they are in the clipboard's window. */
+        private final LinearLayout dock;
+        /** The clipboard's window may be narrower than the row. */
+        private final HorizontalScrollView dockRow;
         private final float density;
         private final Handler handler = new Handler(Looper.getMainLooper());
         private final Runnable tick = this::update;
@@ -201,6 +203,9 @@ public final class CommentTimestamps {
         private int fitNowWidth;
         private int geometry;
         private boolean dragging;
+        /** Whether the tools are in {@link #dock}, and whether the clipboard's window is to show it. */
+        private boolean inDock;
+        private boolean dockShown;
 
         static Host find(View root) {
             View content = root == null ? null : root.findViewById(android.R.id.content);
@@ -267,8 +272,6 @@ public final class CommentTimestamps {
             SeekButtons.addStepButtons(steps, () -> (PlayerAccess) player.get(), false);
             row.addView(steps, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            panel.addView(row, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
             // As wide as the row above; more bookmarks scroll sideways.
             scroller = new HorizontalScrollView(context);
@@ -279,11 +282,24 @@ public final class CommentTimestamps {
             bookmarks.setGravity(Gravity.CENTER_VERTICAL);
             scroller.addView(bookmarks, new ViewGroup.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            scrollerParams.topMargin = dp(4);
-            panel.addView(scroller, scrollerParams);
             scroller.setVisibility(Bookmarks.isAvailable() ? View.VISIBLE : View.GONE);
+
+            dock = new LinearLayout(context);
+            dock.setOrientation(LinearLayout.VERTICAL);
+            dock.setPadding(dp(10), 0, dp(10), 0);
+            dockRow = new HorizontalScrollView(context);
+            dockRow.setHorizontalScrollBarEnabled(false);
+            dockRow.setOverScrollMode(View.OVER_SCROLL_NEVER);
+            dock.addView(dockRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
+            View line = new View(context);
+            line.setBackgroundColor(0x1FFFFFFF);
+            LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
+            lineParams.topMargin = dp(6);
+            dock.addView(line, lineParams);
+            dock.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
+                    dp(Bookmarks.isAvailable() ? 87 : 47)));
+            putTools();
 
             if (Build.VERSION.SDK_INT >= 29) {
                 // The panel may lie at the screen's edge (a tablet's comment pane does): scrolling the
@@ -300,6 +316,35 @@ public final class CommentTimestamps {
             observer.addOnGlobalFocusChangeListener(onFocus);
             observer.addOnPreDrawListener(onPreDraw);
             Utils.logInfo("Comment timestamps installed");
+        }
+
+        /** Puts the row and the bookmarks into the panel or the dock, whichever is in use. */
+        private void putTools() {
+            for (View tool : new View[]{row, scroller}) {
+                if (tool.getParent() instanceof ViewGroup) ((ViewGroup) tool.getParent()).removeView(tool);
+            }
+            LinearLayout.LayoutParams scrollerParams = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, dp(36));
+            scrollerParams.topMargin = dp(4);
+            if (inDock) {
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                dockRow.addView(row, new FrameLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.MATCH_PARENT));
+                dock.addView(scroller, 1, scrollerParams);
+            } else {
+                panel.addView(row, 1, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                panel.addView(scroller, 2, scrollerParams);
+                fitAvailable = 0;
+            }
+        }
+
+        /** Tells the clipboard's window when it has to take the tools in or drop them. */
+        private void showDock(boolean shown) {
+            if (dockShown == shown) return;
+            dockShown = shown;
+            Utils.logDebug("Comment timestamps " + (shown ? "shown" : "hidden") + " in the clipboard window");
+            TitleClipboard.refreshWindow(root);
         }
 
         private void dispose() {
@@ -347,9 +392,20 @@ public final class CommentTimestamps {
                 player = new WeakReference<>(found);
                 input = new WeakReference<>((EditText) focused);
                 if (dragging) return;
+                boolean toClipboard = TitleClipboard.hasWindowFor(root, focused);
+                if (inDock != toClipboard) {
+                    if (!toClipboard) showDock(false);
+                    inDock = toClipboard;
+                    putTools();
+                }
                 showTime((PlayerAccess) found);
                 fitRow();
                 showBookmarks(found);
+                if (toClipboard) {
+                    layer.setVisibility(View.GONE);
+                    showDock(true);
+                    return;
+                }
                 if (PlayerOverlay.needsFront(content, layer)) layer.bringToFront();
                 if (layer.getVisibility() != View.VISIBLE) {
                     layer.setVisibility(View.VISIBLE);
@@ -365,6 +421,7 @@ public final class CommentTimestamps {
         private void hide() {
             dragging = false;
             input = new WeakReference<>(null);
+            showDock(false);
             if (layer.getVisibility() == View.GONE) return;
             layer.setVisibility(View.GONE);
             Utils.logDebug("Comment timestamps hidden");
@@ -417,6 +474,7 @@ public final class CommentTimestamps {
 
         /** Large fonts on a narrow screen: the seek buttons go below the time button instead of being cut. */
         private void fitRow() {
+            if (inDock) return; // One line there, which scrolls sideways.
             int available = content.getWidth() - panel.getPaddingLeft() - panel.getPaddingRight();
             int nowWidth = now.getLayoutParams().width;
             if (available <= 0 || (available == fitAvailable && nowWidth == fitNowWidth)) return;

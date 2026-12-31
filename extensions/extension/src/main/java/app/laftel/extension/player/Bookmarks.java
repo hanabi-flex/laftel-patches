@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.TimeZone;
 import java.util.WeakHashMap;
 
+import app.laftel.extension.settings.JsonBackup;
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
 
@@ -494,6 +495,37 @@ public final class Bookmarks {
         if (json == null) throw new JSONException("empty");
         read(new JSONObject(json.trim()), new LinkedHashMap<>());
     }
+
+    /** For the import/export popup. */
+    public static final JsonBackup.Source BACKUP = new JsonBackup.Source() {
+        @Override
+        public String label() {
+            return "북마크";
+        }
+
+        @Override
+        public String fileName() {
+            return "laftel-bookmarks";
+        }
+
+        @Override
+        public String toJson() {
+            return Bookmarks.toJson();
+        }
+
+        @Override
+        public void validate(String json) throws JSONException {
+            Bookmarks.validate(json);
+        }
+
+        @Override
+        public String replace(String json) throws JSONException {
+            int[] counts = Bookmarks.replace(json);
+            Utils.logInfo("Bookmarks: replaced from the popup, " + counts[1] + " bookmarks");
+            return counts[1] == 0 ? "북마크를 모두 지웠습니다."
+                    : "저장했습니다: 에피소드 " + counts[0] + "개 · 북마크 " + counts[1] + "개";
+        }
+    };
 
     // ---- formatting ----
 
