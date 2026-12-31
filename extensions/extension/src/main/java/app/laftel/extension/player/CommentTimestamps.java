@@ -34,6 +34,7 @@ import java.util.List;
 import app.laftel.extension.clipboard.TitleClipboard;
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.shared.WindowTheme;
 import app.laftel.extension.text.TextInsert;
 
 /**
@@ -194,6 +195,9 @@ public final class CommentTimestamps {
         private final ViewGroup content;
         private final FrameLayout layer;
         private final LinearLayout panel;
+        private final GradientDrawable background = new GradientDrawable();
+        private final TextView bar;
+        private final View line;
         /** {@link #now} and {@link #steps}: side by side, or stacked when that is too wide. */
         private final LinearLayout row;
         private final TextView now;
@@ -224,6 +228,8 @@ public final class CommentTimestamps {
         /** Whether the tools are in {@link #dock}, and whether the clipboard's window is to show it. */
         private boolean inDock;
         private boolean dockShown;
+        /** The colors in use; null: none yet. */
+        private Boolean dark;
 
         static Host find(View root) {
             View content = root == null ? null : root.findViewById(android.R.id.content);
@@ -253,18 +259,14 @@ public final class CommentTimestamps {
             panel = new LinearLayout(context);
             panel.setOrientation(LinearLayout.VERTICAL);
             panel.setPadding(dp(8), 0, dp(8), dp(8));
-            GradientDrawable background = new GradientDrawable();
-            background.setColor(0xE6202020);
             background.setCornerRadius(dp(14));
-            background.setStroke(Math.max(1, dp(1)), 0x33FFFFFF);
             panel.setBackground(background);
             panel.setContentDescription("댓글 시간 도구. 끌어서 옮기기");
             // The bar on top and the gaps between the buttons drag it (the bookmark row scrolls instead).
             panel.setOnTouchListener(new Drag());
 
-            TextView bar = new TextView(context);
+            bar = new TextView(context);
             bar.setText("• • •");
-            bar.setTextColor(0x99FFFFFF);
             bar.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
             bar.setGravity(Gravity.CENTER);
             bar.setImportantForAccessibility(View.IMPORTANT_FOR_ACCESSIBILITY_NO);
@@ -273,7 +275,7 @@ public final class CommentTimestamps {
             row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            now = pill(context, 0xFF816BFF);
+            now = pill(context, 0xFF816BFF, 0xFFFFFFFF, 0x40FFFFFF);
             now.setFontFeatureSettings("tnum");
             now.setOnClickListener(v -> {
                 try {
@@ -309,8 +311,7 @@ public final class CommentTimestamps {
             dockRow.setHorizontalScrollBarEnabled(false);
             dockRow.setOverScrollMode(View.OVER_SCROLL_NEVER);
             dock.addView(dockRow, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(40)));
-            View line = new View(context);
-            line.setBackgroundColor(0x1FFFFFFF);
+            line = new View(context);
             LinearLayout.LayoutParams lineParams = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1)));
             lineParams.topMargin = dp(6);
@@ -318,6 +319,7 @@ public final class CommentTimestamps {
             dock.setLayoutParams(new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT,
                     dp(Bookmarks.isAvailable() ? 87 : 47)));
             putTools();
+            showTheme(true);
 
             if (Build.VERSION.SDK_INT >= 29) {
                 // The panel may lie at the screen's edge (a tablet's comment pane does): scrolling the
@@ -355,6 +357,18 @@ public final class CommentTimestamps {
                 panel.addView(scroller, 2, scrollerParams);
                 fitAvailable = 0;
             }
+        }
+
+        /** Colors everything for a dark or a light page. */
+        private void showTheme(boolean dark) {
+            if (this.dark != null && this.dark == dark) return;
+            this.dark = dark;
+            background.setColor(WindowTheme.panel(dark));
+            background.setStroke(Math.max(1, dp(1)), WindowTheme.border(dark));
+            bar.setTextColor(WindowTheme.faint(dark));
+            line.setBackgroundColor(WindowTheme.divider(dark));
+            SeekButtons.restyleSteps(steps, dark);
+            builtKey = null; // The bookmarks are built anew.
         }
 
         /** Tells the clipboard's window when it has to take the tools in or drop them. */
@@ -410,6 +424,7 @@ public final class CommentTimestamps {
                 player = new WeakReference<>(found);
                 input = new WeakReference<>((EditText) focused);
                 if (dragging) return;
+                showTheme(WindowTheme.isDark((EditText) focused, PlayerOverlay.activityOf(content.getContext())));
                 boolean toClipboard = TitleClipboard.hasWindowFor(root, focused);
                 if (inDock != toClipboard) {
                     if (!toClipboard) showDock(false);
@@ -521,7 +536,7 @@ public final class CommentTimestamps {
             if (seconds.isEmpty()) {
                 TextView empty = new TextView(context);
                 empty.setText("저장한 북마크가 없습니다");
-                empty.setTextColor(0xFFABABAB);
+                empty.setTextColor(WindowTheme.hint(dark));
                 empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
                 empty.setGravity(Gravity.CENTER_VERTICAL);
                 empty.setPadding(dp(4), 0, dp(4), 0);
@@ -529,7 +544,8 @@ public final class CommentTimestamps {
                         ViewGroup.LayoutParams.WRAP_CONTENT, dp(36)));
             }
             for (int second : seconds) {
-                TextView chip = pill(context, 0xFF454545);
+                TextView chip = pill(context, WindowTheme.chip(dark), WindowTheme.text(dark),
+                        WindowTheme.ripple(dark));
                 String label = Bookmarks.format(second);
                 chip.setText(label);
                 chip.setContentDescription("북마크 " + label + " 댓글에 넣기");
@@ -548,9 +564,9 @@ public final class CommentTimestamps {
             scroller.scrollTo(0, 0);
         }
 
-        private TextView pill(Context context, int color) {
+        private TextView pill(Context context, int color, int textColor, int rippleColor) {
             TextView view = new TextView(context);
-            view.setTextColor(0xFFFFFFFF);
+            view.setTextColor(textColor);
             view.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
             view.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
             view.setGravity(Gravity.CENTER);
@@ -559,7 +575,7 @@ public final class CommentTimestamps {
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(color);
             shape.setCornerRadius(dp(18));
-            view.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), shape, null));
+            view.setBackground(new RippleDrawable(ColorStateList.valueOf(rippleColor), shape, null));
             return view;
         }
 

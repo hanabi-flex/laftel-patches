@@ -129,7 +129,7 @@ public final class PatchSettings {
         }
     }
 
-    /** Whether the activity's current screen uses Laftel's dark theme (for extension dialogs). */
+    /** Whether Laftel is in its dark theme (for extension dialogs). */
     public static boolean isDarkTheme(Activity activity) {
         return PatchSettingsScreen.isDarkTheme(activity);
     }

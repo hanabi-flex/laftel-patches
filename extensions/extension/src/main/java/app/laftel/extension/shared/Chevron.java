@@ -24,6 +24,11 @@ public final class Chevron extends Drawable {
         paint.setColor(0xCCFFFFFF);
     }
 
+    public void setColor(int color) {
+        paint.setColor(color);
+        invalidateSelf();
+    }
+
     public void setDown(boolean down) {
         if (this.down == down) return;
         this.down = down;

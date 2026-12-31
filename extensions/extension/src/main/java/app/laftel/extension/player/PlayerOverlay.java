@@ -292,9 +292,9 @@ public final class PlayerOverlay {
         private boolean columnStyledSide;
         /** The app theme the page views are colored for ({@link PageTheme}); null: not yet styled. */
         private Boolean pageDark;
-        /** When the status bar fallback of the theme was last read (rate-limited, review theme #2). */
+        /** When the fallback for the theme (the navigation bar) was last read (rate-limited, review theme #2). */
         private long themeCheckedAt;
-        /** {@link #pageDark} came from the page text: the status bar never overrides it (review theme #1). */
+        /** {@link #pageDark} came from the page text: the navigation bar never overrides it (review theme #1). */
         private boolean pageDarkFromText;
         /** Window y of the strip's top, from the last {@link #sideFit}. */
         private int sideTop;
@@ -1525,7 +1525,7 @@ public final class PlayerOverlay {
          * Styles the column for the tablet pane (a strip in the page's background color with a divider
          * line on top, as the app's sections, taking its touches) or for the phone page (bare, as
          * before), and colors the page views for the app's theme ({@link PageTheme}): read from the
-         * page's "에피소드" title on every update (a span lookup), else from the status bar at most
+         * page's "에피소드" title on every update (a span lookup), else from the navigation bar at most
          * every {@link #PORTRAIT_RECHECK_MS}.
          */
         private void styleColumn(boolean side, View title) {
@@ -1547,7 +1547,7 @@ public final class PlayerOverlay {
             if (fromText != null) pageDarkFromText = true;
             if (pageDark == null || pageDark != dark) {
                 Utils.logDebug("Player overlay: page theme " + (dark ? "dark" : "light")
-                        + (fromText != null ? " (page text)" : " (status bar)"));
+                        + (fromText != null ? " (page text)" : " (navigation bar)"));
             }
             boolean recolor = pageDark == null || pageDark != dark;
             boolean relayout = side != columnStyledSide;

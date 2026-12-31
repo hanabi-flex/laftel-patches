@@ -9,14 +9,11 @@ import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
-import android.os.Build;
 import android.text.method.LinkMovementMethod;
 import android.util.TypedValue;
 import android.view.Gravity;
-import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
-import android.view.WindowInsetsController;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -40,7 +37,7 @@ final class NoticePopup {
 
     NoticePopup(Activity activity, String titleText, String subtitleText, CharSequence bodyText) {
         this.activity = activity;
-        dark = isDarkTheme(activity);
+        dark = PatchSettingsScreen.isDarkTheme(activity);
         density = activity.getResources().getDisplayMetrics().density;
         regular = PatchSettingsScreen.font(activity, "pretendard_regular", Typeface.NORMAL);
         bold = PatchSettingsScreen.font(activity, "pretendard_bold", Typeface.BOLD);
@@ -82,27 +79,6 @@ final class NoticePopup {
         LinearLayout.LayoutParams scrollerParams = row(20);
         scrollerParams.weight = 1f;
         panel.addView(scroller, scrollerParams);
-    }
-
-    /**
-     * Laftel's own theme, told by the navigation bar: its icons follow the theme on every screen, while
-     * the status bar's (see {@link PatchSettingsScreen#isDarkTheme}) are light over the home banner.
-     */
-    @SuppressWarnings("deprecation")
-    private static boolean isDarkTheme(Activity activity) {
-        Window window = activity.getWindow();
-        if (window != null && Build.VERSION.SDK_INT >= 30) {
-            WindowInsetsController controller = window.getInsetsController();
-            if (controller != null) {
-                return (controller.getSystemBarsAppearance()
-                        & WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) == 0;
-            }
-        }
-        if (window != null && Build.VERSION.SDK_INT >= 26) {
-            return (window.getDecorView().getSystemUiVisibility()
-                    & View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR) == 0;
-        }
-        return PatchSettingsScreen.isDarkTheme(activity);
     }
 
     /** Starts a new row of buttons. */

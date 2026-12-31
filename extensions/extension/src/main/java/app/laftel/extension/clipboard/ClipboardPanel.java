@@ -45,6 +45,7 @@ import app.laftel.extension.shared.Chevron;
 import app.laftel.extension.shared.FloatingButton;
 import app.laftel.extension.shared.RoundIcon;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.shared.WindowTheme;
 import app.laftel.extension.text.TextInsert;
 
 /**
@@ -100,10 +101,12 @@ final class ClipboardPanel {
 
     private final ClipboardHost host;
     private final LinearLayout view;
+    private final GradientDrawable background = new GradientDrawable();
     private final LinearLayout bar;
     private final TextView name;
     private final View fold;
     private final Chevron foldIcon;
+    private final TextView close;
     /** The time tools, on the player page. */
     private final FrameLayout tools;
     private final HorizontalScrollView tabScroller;
@@ -112,15 +115,19 @@ final class ClipboardPanel {
     private final TextView empty;
     private final TextView status;
     private final View body;
-    /** Looks for the time tools since the input got focus. */
-    private int toolsTries;
     private final View bottom;
+    private final Grip gripIcon;
     /** Stays when the window was closed. */
     private final FloatingButton button;
+    private final ToolsIcon buttonIcon;
     private final Adapter adapter = new Adapter();
     private final Runnable tick = this::update;
 
     private WeakReference<EditText> input = new WeakReference<>(null);
+    /** Looks for the time tools since the input got focus. */
+    private int toolsTries;
+    /** The colors in use, those of the page with the input. */
+    private boolean dark = true;
     /** Whether the window is folded now: only possible with the time tools in it. */
     private boolean folded;
     private List<String> titles = Collections.emptyList();
@@ -135,10 +142,7 @@ final class ClipboardPanel {
 
         view = new LinearLayout(context);
         view.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable background = new GradientDrawable();
-        background.setColor(0xF2202020);
         background.setCornerRadius(host.dp(14));
-        background.setStroke(Math.max(1, host.dp(1)), 0x33FFFFFF);
         view.setBackground(background);
         view.setClipToOutline(true);
         // Touches between the rows stay here.
@@ -148,23 +152,21 @@ final class ClipboardPanel {
         bar = new LinearLayout(context);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        name = label(context, "", 12, 0xB3FFFFFF);
+        name = label(context, "", 12);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(host.dp(14), 0, 0, 0);
         bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
         foldIcon = new Chevron(context.getResources().getDisplayMetrics().density);
         fold = new View(context);
-        fold.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), foldIcon, new ColorDrawable(Color.WHITE)));
         fold.setOnClickListener(v -> guard("fold", () -> {
             put(PREF_FOLDED, !folded);
             update();
         }));
         bar.addView(fold, new LinearLayout.LayoutParams(host.dp(40), ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView close = label(context, "✕", 14, 0xCCFFFFFF);
+        close = label(context, "✕", 14);
         close.setGravity(Gravity.CENTER);
         close.setContentDescription("창 닫기");
-        close.setBackground(ripple(null));
         close.setOnClickListener(v -> guard("close", this::close));
         bar.addView(close, new LinearLayout.LayoutParams(host.dp(44), ViewGroup.LayoutParams.MATCH_PARENT));
         bar.setOnTouchListener(new Drag(false));
@@ -183,7 +185,7 @@ final class ClipboardPanel {
         tabs.setPadding(host.dp(10), 0, host.dp(4), 0);
         for (int i = 0; i < TABS.length; i++) {
             int index = i;
-            TextView chip = label(context, TAB_NAMES[i], 13, Color.WHITE);
+            TextView chip = label(context, TAB_NAMES[i], 13);
             chip.setGravity(Gravity.CENTER);
             chip.setPadding(host.dp(11), 0, host.dp(11), 0);
             chip.setOnClickListener(v -> guard("tab", () -> {
@@ -204,14 +206,12 @@ final class ClipboardPanel {
 
         FrameLayout body = new FrameLayout(context);
         this.body = body;
-        list.setDivider(new ColorDrawable(0x1FFFFFFF));
-        list.setDividerHeight(Math.max(1, host.dp(0.5f)));
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
         list.setCacheColorHint(Color.TRANSPARENT);
         list.setOverScrollMode(View.OVER_SCROLL_NEVER);
         list.setAdapter(adapter);
         body.addView(list, match());
-        empty = label(context, "", 13, 0xFFABABAB);
+        empty = label(context, "", 13);
         empty.setGravity(Gravity.CENTER);
         empty.setPadding(host.dp(16), host.dp(4), host.dp(16), host.dp(4));
         body.addView(empty, match());
@@ -224,13 +224,14 @@ final class ClipboardPanel {
         this.bottom = bottom;
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
-        status = label(context, "", 11, 0xFFABABAB);
+        status = label(context, "", 11);
         status.setSingleLine(true);
         status.setEllipsize(TextUtils.TruncateAt.END);
         status.setPadding(host.dp(14), 0, 0, 0);
         bottom.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         View grip = new View(context);
-        grip.setBackground(new Grip(host.dp(1)));
+        gripIcon = new Grip(host.dp(1));
+        grip.setBackground(gripIcon);
         grip.setContentDescription("창 크기 조절");
         grip.setOnTouchListener(new Drag(true));
         bottom.addView(grip, new LinearLayout.LayoutParams(host.dp(48), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -249,10 +250,11 @@ final class ClipboardPanel {
             });
         }
         host.layer.addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
-        button = new FloatingButton(context, new ToolsIcon(context.getResources().getDisplayMetrics().density),
-                "", "Title clipboard", new ButtonOwner());
+        buttonIcon = new ToolsIcon(context.getResources().getDisplayMetrics().density);
+        button = new FloatingButton(context, buttonIcon, "", "Title clipboard", new ButtonOwner());
         button.addTo(host.layer);
         showTools(null);
+        showTheme();
     }
 
     static boolean resetWindow() {
@@ -308,6 +310,11 @@ final class ClipboardPanel {
             }
             input = new WeakReference<>((EditText) focused);
             if (dragging || button.isDragging()) return;
+            boolean darkPage = host.isDark((EditText) focused);
+            if (darkPage != dark) {
+                dark = darkPage;
+                showTheme();
+            }
             View timeTools = CommentTimestamps.docked(host.root);
             if (timeTools == null) {
                 // They may only not have noticed the input yet: a folded window would open unfolded first.
@@ -361,6 +368,34 @@ final class ClipboardPanel {
         view.setVisibility(View.GONE);
         button.setVisibility(View.GONE);
         Utils.logDebug("Title clipboard: window hidden");
+    }
+
+    /** Colors everything for {@link #dark}. */
+    private void showTheme() {
+        background.setColor(WindowTheme.panel(dark));
+        background.setStroke(Math.max(1, host.dp(1)), WindowTheme.border(dark));
+        name.setTextColor(WindowTheme.title(dark));
+        foldIcon.setColor(WindowTheme.icon(dark));
+        fold.setBackground(new RippleDrawable(ColorStateList.valueOf(WindowTheme.ripple(dark)), foldIcon,
+                new ColorDrawable(Color.WHITE)));
+        close.setTextColor(WindowTheme.icon(dark));
+        close.setBackground(ripple(null));
+        list.setDivider(new ColorDrawable(WindowTheme.divider(dark)));
+        list.setDividerHeight(Math.max(1, host.dp(0.5f)));
+        if (Build.VERSION.SDK_INT >= 29) {
+            // Its own color follows the device's theme, not Laftel's.
+            GradientDrawable thumb = new GradientDrawable();
+            thumb.setColor(WindowTheme.faint(dark));
+            thumb.setCornerRadius(host.dp(2));
+            list.setVerticalScrollbarThumbDrawable(thumb);
+        }
+        empty.setTextColor(WindowTheme.hint(dark));
+        status.setTextColor(WindowTheme.hint(dark));
+        gripIcon.setColor(WindowTheme.title(dark));
+        buttonIcon.setDark(dark);
+        list.setAdapter(adapter); // New rows, in the new colors.
+        builtKey = null; // And new tabs.
+        Utils.logDebug("Title clipboard: " + (dark ? "dark" : "light") + " window");
     }
 
     private void close() {
@@ -427,8 +462,9 @@ final class ClipboardPanel {
         tabScroller.setVisibility(lists && !folded ? View.VISIBLE : View.GONE);
         for (int i = 0; i < chips.length; i++) {
             GradientDrawable shape = new GradientDrawable();
-            shape.setColor(i == tab ? 0xFF816BFF : 0xFF454545);
+            shape.setColor(i == tab ? 0xFF816BFF : WindowTheme.chip(dark));
             shape.setCornerRadius(host.dp(16));
+            chips[i].setTextColor(i == tab ? Color.WHITE : WindowTheme.text(dark));
             chips[i].setBackground(ripple(shape));
             chips[i].setSelected(i == tab);
         }
@@ -499,14 +535,16 @@ final class ClipboardPanel {
         private LinearLayout newRow(Context context) {
             LinearLayout row = new LinearLayout(context);
             row.setOrientation(LinearLayout.HORIZONTAL);
-            TextView name = label(context, "", 14, Color.WHITE);
+            TextView name = label(context, "", 14);
+            name.setTextColor(WindowTheme.text(dark));
             name.setMaxLines(2);
             name.setEllipsize(TextUtils.TruncateAt.END);
             name.setMinHeight(host.dp(44));
             name.setPadding(host.dp(14), host.dp(6), host.dp(10), host.dp(6));
             name.setBackground(ripple(null));
             row.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            TextView delete = label(context, "✕", 13, 0x99FFFFFF);
+            TextView delete = label(context, "✕", 13);
+            delete.setTextColor(WindowTheme.faint(dark));
             delete.setGravity(Gravity.CENTER);
             delete.setBackground(ripple(null));
             row.addView(delete, new LinearLayout.LayoutParams(host.dp(44), ViewGroup.LayoutParams.MATCH_PARENT));
@@ -516,11 +554,10 @@ final class ClipboardPanel {
 
     // ---- views ----
 
-    private static TextView label(Context context, String text, float size, int color) {
+    private static TextView label(Context context, String text, float size) {
         TextView view = new TextView(context);
         view.setText(text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_SP, size);
-        view.setTextColor(color);
         view.setGravity(Gravity.CENTER_VERTICAL);
         return view;
     }
@@ -530,8 +567,8 @@ final class ClipboardPanel {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
     }
 
-    private static RippleDrawable ripple(Drawable content) {
-        return new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), content,
+    private RippleDrawable ripple(Drawable content) {
+        return new RippleDrawable(ColorStateList.valueOf(WindowTheme.ripple(dark)), content,
                 content == null ? new ColorDrawable(Color.WHITE) : null);
     }
 
@@ -800,12 +837,12 @@ final class ClipboardPanel {
         @Override
         protected void drawGlyph(Canvas canvas, float cx, float cy) {
             float d = density;
-            color(0xFFFFFFFF);
+            color(glyph());
             rect.set(cx - 8 * d, cy - 8 * d, cx + 8 * d, cy + 11 * d);
             canvas.drawRoundRect(rect, 2.5f * d, 2.5f * d, paint);
             rect.set(cx - 4 * d, cy - 11 * d, cx + 4 * d, cy - 5 * d);
             canvas.drawRoundRect(rect, 2 * d, 2 * d, paint);
-            color(0xFF333333);
+            color(cutout());
             rect.set(cx - 3 * d, cy - 9 * d, cx + 3 * d, cy - 6.5f * d);
             canvas.drawRoundRect(rect, d, d, paint);
             for (int i = 0; i < 3; i++) {
@@ -822,9 +859,13 @@ final class ClipboardPanel {
 
         Grip(int unit) {
             this.unit = Math.max(1, unit);
-            paint.setColor(0xB3FFFFFF);
             paint.setStrokeWidth(1.5f * this.unit);
             paint.setStrokeCap(Paint.Cap.ROUND);
+        }
+
+        void setColor(int color) {
+            paint.setColor(color);
+            invalidateSelf();
         }
 
         @Override

@@ -8,12 +8,14 @@ import android.os.Looper;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
+import android.widget.EditText;
 import android.widget.FrameLayout;
 
 import java.lang.ref.WeakReference;
 
 import app.laftel.extension.player.PlayerOverlay;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.shared.WindowTheme;
 
 /**
  * The Title clipboard's layer over an activity's content, with the detail screen's button and the
@@ -109,6 +111,11 @@ public final class ClipboardHost {
         int[] at = new int[2];
         content.getLocationInWindow(at);
         return at;
+    }
+
+    /** Whether the page with the input is dark. */
+    boolean isDark(EditText input) {
+        return WindowTheme.isDark(input, activity.get());
     }
 
     boolean isInPictureInPicture() {

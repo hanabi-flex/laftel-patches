@@ -65,6 +65,7 @@ import app.laftel.extension.player.SwipeControls;
 import app.laftel.extension.shared.AppFeatures;
 import app.laftel.extension.shared.AppRestart;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.shared.WindowTheme;
 import app.laftel.extension.text.TextCopy;
 
 /**
@@ -104,23 +105,31 @@ final class PatchSettingsScreen {
     }
 
     /**
-     * Laftel stores its own theme choice in MMKV, which the extension does not read. The status bar
-     * icon style that the current screen set is a reliable proxy: dark icons mean a light screen.
+     * Laftel's own theme. It keeps the choice in MMKV, which the extension does not read, but it gives
+     * the navigation bar the theme's color, once per theme change and for every screen
+     * (useNavigationBarColor in the bundle's Root). The status bar does not tell: its icons are light over
+     * the home banner and on the player in the light theme too.
      */
     @SuppressWarnings("deprecation")
     static boolean isDarkTheme(Activity activity) {
         try {
             Window window = activity.getWindow();
             if (window != null) {
-                if (Build.VERSION.SDK_INT >= 30) {
+                // Up to Android 14 the app sets the icon style with the old flags, which this does not report.
+                if (Build.VERSION.SDK_INT >= 35) {
                     WindowInsetsController controller = window.getInsetsController();
                     if (controller != null) {
                         return (controller.getSystemBarsAppearance()
-                                & WindowInsetsController.APPEARANCE_LIGHT_STATUS_BARS) == 0;
+                                & WindowInsetsController.APPEARANCE_LIGHT_NAVIGATION_BARS) == 0;
                     }
                 }
-                return (window.getDecorView().getSystemUiVisibility()
-                        & View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR) == 0;
+                // The color is gone after a resume (react-native-edge-to-edge makes the bar transparent), and
+                // the flag may get lost when a video leaves full screen: whichever is there tells.
+                int color = window.getNavigationBarColor();
+                if (Color.alpha(color) > 0x80) return !WindowTheme.isBright(color);
+                int light = View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR;
+                if (Build.VERSION.SDK_INT >= 26) light |= View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
+                return (window.getDecorView().getSystemUiVisibility() & light) == 0;
             }
         } catch (Throwable ex) {
             Utils.logException("Theme detection failed", ex);
