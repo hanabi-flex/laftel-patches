@@ -207,6 +207,11 @@ public final class PlayerOverlay {
         return Host.findPortraitPlayer(root);
     }
 
+    /** Whether a video is being watched in this window: a full screen player or a player page. */
+    public static boolean isPlayerOpen(View root) {
+        return Host.findFullScreenPlayer(root) != null || Host.findPortraitPlayer(root) != null;
+    }
+
     /** Whether a sheet, drawer or their dim is drawn over most of the view (patch overlays do not count). */
     public static boolean isCovered(View root, View view) {
         return Host.isViewCovered(root, view);
@@ -2219,7 +2224,8 @@ public final class PlayerOverlay {
          */
         private void collectTop(View view, View skip, int bandTop, int bandBottom, List<int[]> out,
                 List<View> views) {
-            if (view == layer || view == skip || view.getVisibility() != View.VISIBLE) return;
+            // Another overlay's button may lie in the band: it is not one of the app's icons.
+            if (view == skip || isPatchLayer(view) || view.getVisibility() != View.VISIBLE) return;
             // Full screen chat keeps the app's chat list mounted with no height below the premiere. The
             // list is inverted, so its undrawn rows lie over the top bar by their window positions.
             if (onAir && view instanceof android.widget.ScrollView && view.getHeight() == 0) return;
@@ -2287,7 +2293,7 @@ public final class PlayerOverlay {
         }
 
         private void collectLine(View view, int top, int bottom, List<int[]> out, List<View> views) {
-            if (view == layer || view.getVisibility() != View.VISIBLE) return;
+            if (isPatchLayer(view) || view.getVisibility() != View.VISIBLE) return;
             // A view scaled to nothing (a button hidden by BottomButtons) is neither drawn nor
             // touched (RN skips a child whose transform cannot be inverted): its place is free.
             if (view.getScaleX() == 0f || view.getScaleY() == 0f) return;
@@ -2356,10 +2362,15 @@ public final class PlayerOverlay {
         for (int i = content.getChildCount() - 1; i >= 0; i--) {
             View child = content.getChildAt(i);
             if (child == layer) return false;
-            Object tag = child.getTag();
-            if (tag == null || !tag.getClass().getName().startsWith("app.laftel.extension.")) return true;
+            if (!isPatchLayer(child)) return true;
         }
         return false;
+    }
+
+    /** Whether view is the layer of one of the patch overlays, which are tagged with their host. */
+    private static boolean isPatchLayer(View view) {
+        Object tag = view.getTag();
+        return tag != null && tag.getClass().getName().startsWith("app.laftel.extension.");
     }
 
     static Activity activityOf(Context context) {
