@@ -32,7 +32,7 @@
 ## 🩹 Patches list
 
 <!-- PATCHES_START -->
-> **[v1.7.0-dev.8](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.7.0-dev.8)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**20 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
+> **[v1.7.0-dev.9](https://github.com/hanabi-flex/laftel-patches/releases/tag/v1.7.0-dev.9)**&nbsp;&nbsp;&middot;&nbsp;&nbsp;`dev`&nbsp;&nbsp;&middot;&nbsp;&nbsp;**20 patches** across **1 app**&nbsp;&nbsp;&middot;&nbsp;&nbsp;[Full details](PATCHES.md)
 
 | # | App | Patches | Version | Package |
 |---|---|---|---|---|

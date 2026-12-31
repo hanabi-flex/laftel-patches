@@ -1,3 +1,9 @@
+## [1.7.0-dev.9](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.8...v1.7.0-dev.9) (2026-12-31)
+
+### ✨ New Features
+
+* **Laftel:** 라이트 모드에서 댓글 도구 창과 업데이트·공지 팝업을 밝은 배경으로 표시 ([68cd2ea](https://github.com/hanabi-flex/laftel-patches/commit/68cd2eacf469dd284515592974852397be996772))
+
 ## [1.7.0-dev.8](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.7...v1.7.0-dev.8) (2026-12-31)
 
 ### 🐛 Bug Fixes
