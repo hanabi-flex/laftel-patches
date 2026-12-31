@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.Iterator;
 import java.util.List;
 
+import app.laftel.extension.clipboard.ClipboardHost;
 import app.laftel.extension.shared.Utils;
 
 /**
@@ -204,6 +205,23 @@ public final class PlayerOverlay {
      */
     public static View pagePlayer(View root) {
         return Host.findPortraitPlayer(root);
+    }
+
+    /** Whether a sheet, drawer or their dim is drawn over most of the view (patch overlays do not count). */
+    public static boolean isCovered(View root, View view) {
+        return Host.isViewCovered(root, view);
+    }
+
+    /**
+     * Likewise for the part of the view that shows between two window rows: the middle of a long text
+     * may be scrolled under the app's own bars. A view without such a part counts as not covered.
+     */
+    public static boolean isCovered(View root, View view, int top, int bottom) {
+        Rect shown = new Rect();
+        if (!view.isAttachedToWindow() || !view.getGlobalVisibleRect(shown)
+                || !shown.intersect(shown.left, top, shown.right, bottom)) return false;
+        return Host.isCovered(root, view, shown.left + shown.width() / 4, shown.centerY())
+                && Host.isCovered(root, view, shown.left + shown.width() * 3 / 4, shown.centerY());
     }
 
     static List<View> attachedPlayers() {
@@ -1990,7 +2008,7 @@ public final class PlayerOverlay {
         /** The topmost view that paints something at window (x, y); (parentX, parentY) as in occupies. */
         private static View hitTest(View root, View view, int x, int y, float parentX, float parentY) {
             if (view.getTag() instanceof Host || view.getTag() instanceof BookmarkFloat.Host || view.getTag() instanceof FullScreenChat.Host
-                    || view.getTag() instanceof CommentTimestamps.Host || view.getTag() instanceof LevelOverlay.Host
+                    || view.getTag() instanceof ClipboardHost || view.getTag() instanceof CommentTimestamps.Host || view.getTag() instanceof LevelOverlay.Host
                     || view.getVisibility() != View.VISIBLE || view.getAlpha() <= 0.01f) return null;
             float left = view == root ? 0 : parentX + view.getLeft() + view.getTranslationX();
             float top = view == root ? 0 : parentY + view.getTop() + view.getTranslationY();

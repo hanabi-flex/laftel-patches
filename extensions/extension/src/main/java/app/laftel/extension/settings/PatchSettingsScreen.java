@@ -48,6 +48,7 @@ import java.util.function.IntSupplier;
 
 import app.laftel.extension.BuildConfig;
 import app.laftel.extension.bundle.RuntimeBundle;
+import app.laftel.extension.clipboard.TitleClipboard;
 import app.laftel.extension.player.BookmarkBackup;
 import app.laftel.extension.player.Bookmarks;
 import app.laftel.extension.player.AutoBrightness;
@@ -564,6 +565,36 @@ final class PatchSettingsScreen {
                     }
                     if (saved) {
                         Toast.makeText(activity, "도구 창 위치를 처음대로 돌렸습니다.", Toast.LENGTH_SHORT).show();
+                    } else {
+                        showSaveFailed();
+                    }
+                }));
+            }
+
+            // Titles for comments.
+            if (TitleClipboard.isAvailable()) {
+                LinearLayout clipboard = section(list, "작품명 클립보드");
+                clipboard.addView(instantSwitchRow("작품명 클립보드",
+                        "작품 상세 화면의 공유 버튼 왼쪽 버튼으로 작품명을 추가하거나 삭제합니다. "
+                                + "플레이어 화면의 댓글, 신작톡 글과 댓글을 입력하는 동안 추가한 작품명이 작은 창에 표시되고, "
+                                + "누르면 입력란에 들어갑니다. 위쪽 막대(• • •)를 끌면 창을 옮기고, "
+                                + "오른쪽 아래 모서리를 끌면 크기를 바꿉니다. 휴대전화의 클립보드(복사·붙여넣기)와는 별개입니다.",
+                        TitleClipboard.isOn(), TitleClipboard::setOn));
+                clipboard.addView(instantSwitchRow("시청 기록·보고싶다·다 본 작품 표시",
+                        "보관함에서 열어 본 목록의 작품명을 이 기기에 저장해 두고 창에서 고를 수 있게 합니다. "
+                                + "패치가 목록을 따로 불러오지는 않으므로 보관함에서 본 만큼만 표시됩니다. "
+                                + "끄면 저장한 목록을 지웁니다.",
+                        TitleClipboard.isListsOn(), TitleClipboard::setListsOn));
+                clipboard.addView(linkRow("창 위치·크기 초기화", () -> {
+                    boolean saved = false;
+                    try {
+                        saved = TitleClipboard.resetWindow();
+                        Utils.logInfo("Title clipboard window reset" + (saved ? "" : " (not saved)"));
+                    } catch (Throwable ex) {
+                        Utils.logException("Failed to reset the title clipboard window", ex);
+                    }
+                    if (saved) {
+                        Toast.makeText(activity, "창 위치와 크기를 처음대로 돌렸습니다.", Toast.LENGTH_SHORT).show();
                     } else {
                         showSaveFailed();
                     }

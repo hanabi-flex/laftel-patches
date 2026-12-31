@@ -8,6 +8,7 @@ import java.lang.ref.WeakReference;
 import java.util.ArrayList;
 import java.util.List;
 
+import app.laftel.extension.clipboard.TitleClipboard;
 import app.laftel.extension.player.BookmarkFloat;
 import app.laftel.extension.player.SwipeControls;
 import app.laftel.extension.text.TextCopy;
@@ -45,6 +46,8 @@ public final class ActivityTracker {
                 SwipeControls.onActivityResumed(activity);
                 // Likewise for Playback bookmarks. Last, so that it sees the input before those two.
                 BookmarkFloat.onActivityResumed(activity);
+                // Likewise for Title clipboard, which watches no input.
+                TitleClipboard.onActivityResumed(activity);
             }
 
             @Override

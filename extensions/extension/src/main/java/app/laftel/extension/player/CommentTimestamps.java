@@ -12,7 +12,6 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.Editable;
-import android.text.InputFilter;
 import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.MotionEvent;
@@ -21,14 +20,11 @@ import android.view.ViewConfiguration;
 import android.view.ViewGroup;
 import android.view.ViewTreeObserver;
 import android.view.WindowInsets;
-import android.view.inputmethod.BaseInputConnection;
-import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
@@ -37,6 +33,7 @@ import java.util.List;
 
 import app.laftel.extension.settings.PatchSettings;
 import app.laftel.extension.shared.Utils;
+import app.laftel.extension.text.TextInsert;
 
 /**
  * Comment timestamps patch: while the comment (or reply) input of the player page has focus, a small
@@ -147,36 +144,28 @@ public final class CommentTimestamps {
     private static void insert(EditText input, int second, String source) {
         Editable text = input.getText();
         if (text == null) return;
-        int start = Math.min(input.getSelectionStart(), input.getSelectionEnd());
-        int end = Math.max(input.getSelectionStart(), input.getSelectionEnd());
-        if (start < 0 || end > text.length()) start = end = text.length();
+        int start = TextInsert.start(input);
+        int end = TextInsert.end(input);
         String time = Bookmarks.format(second);
         if (start > 0 && isTimeChar(text.charAt(start - 1))) time = " " + time;
         if (end < text.length() && isTimeChar(text.charAt(end))) time = time + " ";
-
-        // A length limit would cut the time in half: add all of it or nothing.
-        for (InputFilter filter : input.getFilters()) {
-            CharSequence allowed = filter.filter(time, 0, time.length(), text, start, end);
-            if (allowed != null && allowed.length() < time.length()) {
-                Toast.makeText(input.getContext(), "글자 수 제한 때문에 시간을 넣지 못했습니다.", Toast.LENGTH_SHORT).show();
-                return;
-            }
-        }
-
-        input.beginBatchEdit();
-        try {
-            // A Korean syllable is usually still being composed here: keep it as it is.
-            BaseInputConnection.removeComposingSpans(text);
-            text.replace(start, end, time);
-            input.setSelection(Math.min(start + time.length(), input.length()));
-        } finally {
-            input.endBatchEdit();
-        }
-        // The text changed outside the keyboard: without this it would go on composing the old syllable.
-        InputMethodManager imm = (InputMethodManager) input.getContext()
-                .getSystemService(Context.INPUT_METHOD_SERVICE);
-        if (imm != null) imm.restartInput(input);
+        if (!TextInsert.insert(input, time, "글자 수 제한 때문에 시간을 넣지 못했습니다.")) return;
         Utils.logDebug("Comment timestamps: added " + time.trim() + " (" + source + ")");
+    }
+
+    /**
+     * Window y of the panel's top edge while it is shown at its default place above the comment input;
+     * -1 when it is hidden or the user moved it. The Title clipboard window goes above it.
+     */
+    public static int defaultPanelTop(View root) {
+        Host host = Host.find(root);
+        if (host == null || host.layer.getVisibility() != View.VISIBLE || host.panel.getHeight() == 0
+                || host.dragging) return -1;
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs != null && prefs.contains(PREF_Y + host.placeKey())) return -1;
+        int[] at = new int[2];
+        host.panel.getLocationInWindow(at);
+        return at[1];
     }
 
     private static boolean isTimeChar(char c) {
