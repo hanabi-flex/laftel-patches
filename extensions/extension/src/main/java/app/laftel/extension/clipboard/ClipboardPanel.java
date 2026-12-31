@@ -10,6 +10,7 @@ import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.PixelFormat;
 import android.graphics.Rect;
+import android.graphics.RectF;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -40,6 +41,9 @@ import java.util.List;
 import app.laftel.extension.player.CommentTimestamps;
 import app.laftel.extension.player.PlayerOverlay;
 import app.laftel.extension.settings.PatchSettings;
+import app.laftel.extension.shared.Chevron;
+import app.laftel.extension.shared.FloatingButton;
+import app.laftel.extension.shared.RoundIcon;
 import app.laftel.extension.shared.Utils;
 import app.laftel.extension.text.TextInsert;
 
@@ -47,13 +51,18 @@ import app.laftel.extension.text.TextInsert;
  * The floating window with the clipboard's titles and, as far as the app has loaded them, the user's
  * 시청 기록, 보고싶다 and 다 본 작품. It is there while a comment or 신작톡 input has focus. A tap on a title
  * puts it into the input; the bar on top moves the window and its bottom right corner resizes it.
+ * Its ✕ closes it for good: a round button stays there instead, which opens it again.
  *
  * <p>On the player page it also holds the tools of the Comment timestamps patch
- * ({@link CommentTimestamps#docked}), so that there is one window for both.
+ * ({@link CommentTimestamps#docked}), so that there is one window for both. It can then be folded down to
+ * these tools.
  */
 final class ClipboardPanel {
 
     private static final String PREF_WINDOW = "clipboard.window_";
+    private static final String PREF_BUTTON = "clipboard.button_";
+    private static final String PREF_CLOSED = "clipboard.closed";
+    private static final String PREF_FOLDED = "clipboard.folded";
     private static final String[] ORIENTATIONS = {"port", "side"};
     /** Top left corner as fractions of the layer, size in dp (the height without the time tools). */
     private static final String[] PLACE = {"_x", "_y", "_w", "_h"};
@@ -88,7 +97,10 @@ final class ClipboardPanel {
 
     private final ClipboardHost host;
     private final LinearLayout view;
+    private final LinearLayout bar;
     private final TextView name;
+    private final View fold;
+    private final Chevron foldIcon;
     /** The time tools, on the player page. */
     private final FrameLayout tools;
     private final HorizontalScrollView tabScroller;
@@ -96,13 +108,16 @@ final class ClipboardPanel {
     private final ListView list;
     private final TextView empty;
     private final TextView status;
+    private final View body;
+    private final View bottom;
+    /** Stays when the window was closed. */
+    private final FloatingButton button;
     private final Adapter adapter = new Adapter();
     private final Runnable tick = this::update;
 
     private WeakReference<EditText> input = new WeakReference<>(null);
-    /** The window was closed for this input: it stays away until the input or the keyboard is opened again. */
-    private WeakReference<View> closedFor = new WeakReference<>(null);
-    private boolean keyboardWasHidden;
+    /** Whether the window is folded now: only possible with the time tools in it. */
+    private boolean folded;
     private List<String> titles = Collections.emptyList();
     /** What the list was built for. */
     private String builtKey;
@@ -125,13 +140,22 @@ final class ClipboardPanel {
         view.setClickable(true);
         view.setVisibility(View.GONE);
 
-        LinearLayout bar = new LinearLayout(context);
+        bar = new LinearLayout(context);
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
         name = label(context, "", 12, 0xB3FFFFFF);
         name.setSingleLine(true);
+        name.setEllipsize(TextUtils.TruncateAt.END);
         name.setPadding(host.dp(14), 0, 0, 0);
         bar.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+        foldIcon = new Chevron(context.getResources().getDisplayMetrics().density);
+        fold = new View(context);
+        fold.setBackground(new RippleDrawable(ColorStateList.valueOf(0x40FFFFFF), foldIcon, new ColorDrawable(Color.WHITE)));
+        fold.setOnClickListener(v -> guard("fold", () -> {
+            put(PREF_FOLDED, !folded);
+            update();
+        }));
+        bar.addView(fold, new LinearLayout.LayoutParams(host.dp(40), ViewGroup.LayoutParams.MATCH_PARENT));
         TextView close = label(context, "✕", 14, 0xCCFFFFFF);
         close.setGravity(Gravity.CENTER);
         close.setContentDescription("창 닫기");
@@ -144,7 +168,6 @@ final class ClipboardPanel {
         tools = new FrameLayout(context);
         view.addView(tools, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        showTools(null);
 
         list = new ListView(context);
         tabScroller = new HorizontalScrollView(context);
@@ -175,6 +198,7 @@ final class ClipboardPanel {
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         FrameLayout body = new FrameLayout(context);
+        this.body = body;
         list.setDivider(new ColorDrawable(0x1FFFFFFF));
         list.setDividerHeight(Math.max(1, host.dp(0.5f)));
         list.setSelector(new ColorDrawable(Color.TRANSPARENT));
@@ -192,6 +216,7 @@ final class ClipboardPanel {
         view.addView(body, bodyParams);
 
         LinearLayout bottom = new LinearLayout(context);
+        this.bottom = bottom;
         bottom.setOrientation(LinearLayout.HORIZONTAL);
         bottom.setGravity(Gravity.CENTER_VERTICAL);
         status = label(context, "", 11, 0xFFABABAB);
@@ -213,11 +238,16 @@ final class ClipboardPanel {
                 int width = right - left;
                 int head = tabScroller.getVisibility() == View.VISIBLE ? tabScroller.getBottom()
                         : tools.getVisibility() == View.VISIBLE ? tools.getBottom() : bar.getBottom();
-                v.setSystemGestureExclusionRects(Arrays.asList(
-                        new Rect(0, 0, width, head), new Rect(0, bottom.getTop(), width, end - top)));
+                Rect upper = new Rect(0, 0, width, head);
+                v.setSystemGestureExclusionRects(folded ? Collections.singletonList(upper)
+                        : Arrays.asList(upper, new Rect(0, bottom.getTop(), width, end - top)));
             });
         }
         host.layer.addView(view, new FrameLayout.LayoutParams(0, 0, Gravity.TOP | Gravity.LEFT));
+        button = new FloatingButton(context, new ToolsIcon(context.getResources().getDisplayMetrics().density),
+                "", "Title clipboard", new ButtonOwner());
+        button.addTo(host.layer);
+        showTools(null);
     }
 
     static boolean resetWindow() {
@@ -226,8 +256,24 @@ final class ClipboardPanel {
         SharedPreferences.Editor editor = prefs.edit();
         for (String orientation : ORIENTATIONS) {
             for (String part : PLACE) editor.remove(PREF_WINDOW + orientation + part);
+            FloatingButton.resetPlace(editor, PREF_BUTTON + orientation);
         }
         return editor.commit();
+    }
+
+    private static boolean is(String key) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        return prefs != null && prefs.getBoolean(key, false);
+    }
+
+    private static void put(String key, boolean value) {
+        SharedPreferences prefs = PatchSettings.prefs();
+        if (prefs != null) prefs.edit().putBoolean(key, value).apply();
+    }
+
+    /** The window itself instead of the round button, from the next time on. */
+    static void reopen() {
+        put(PREF_CLOSED, false);
     }
 
     // ---- state ----
@@ -242,8 +288,7 @@ final class ClipboardPanel {
         host.handler.removeCallbacks(tick);
         try {
             View focused = host.root.isAttachedToWindow() ? host.root.findFocus() : null;
-            if (closedFor.get() != focused) closedFor = new WeakReference<>(null);
-            if (!isTarget(focused) || closedFor.get() != null || !TitleClipboard.isOn()) {
+            if (!isTarget(focused) || !TitleClipboard.isOn()) {
                 hide();
                 return;
             }
@@ -257,9 +302,27 @@ final class ClipboardPanel {
                 return;
             }
             input = new WeakReference<>((EditText) focused);
-            if (dragging) return;
+            if (dragging || button.isDragging()) return;
             View timeTools = CommentTimestamps.docked(host.root);
+            if (timeTools == null) {
+                // They may only not have noticed the input yet: a folded window would open unfolded first.
+                CommentTimestamps.refresh(host.root);
+                timeTools = CommentTimestamps.docked(host.root);
+            }
             if (timeTools != tools.getChildAt(0)) showTools(timeTools);
+            if (is(PREF_CLOSED)) {
+                view.setVisibility(View.GONE);
+                button.place();
+                host.toTop();
+                if (button.getVisibility() != View.VISIBLE) {
+                    button.setVisibility(View.VISIBLE);
+                    Utils.logDebug("Title clipboard: window closed, button shown");
+                }
+                return;
+            }
+            button.setVisibility(View.GONE);
+            boolean fold = timeTools != null && is(PREF_FOLDED);
+            if (fold != folded) showFolded(fold);
             String key = tab + "#" + TitleClipboard.version() + "#" + WatchLists.version() + "#"
                     + TitleClipboard.isListsOn();
             if (!key.equals(builtKey)) {
@@ -281,16 +344,31 @@ final class ClipboardPanel {
     private void hide() {
         dragging = false;
         input = new WeakReference<>(null);
-        if (view.getVisibility() == View.GONE) return;
+        if (view.getVisibility() == View.GONE && button.getVisibility() == View.GONE) return;
         view.setVisibility(View.GONE);
+        button.setVisibility(View.GONE);
         Utils.logDebug("Title clipboard: window hidden");
     }
 
     private void close() {
-        closedFor = new WeakReference<View>(input.get());
-        keyboardWasHidden = false;
-        host.handler.removeCallbacks(tick);
-        hide();
+        dragging = false;
+        put(PREF_CLOSED, true);
+        update();
+    }
+
+    /** Folded: only the bar and the time tools. */
+    private void showFolded(boolean fold) {
+        folded = fold;
+        body.setVisibility(fold ? View.GONE : View.VISIBLE);
+        bottom.setVisibility(fold ? View.GONE : View.VISIBLE);
+        showFoldButton();
+        showTitles();
+        Utils.logDebug("Title clipboard: window " + (fold ? "folded" : "unfolded"));
+    }
+
+    private void showFoldButton() {
+        foldIcon.setDown(folded);
+        fold.setContentDescription(folded ? "작품명 클립보드 펼치기" : "작품명 클립보드 접기");
     }
 
     /** Takes the Comment timestamps tools in, or drops them (null). */
@@ -306,6 +384,9 @@ final class ClipboardPanel {
         String title = timeTools == null ? "작품명 클립보드" : "댓글 도구";
         name.setText("• • •   " + title);
         name.setContentDescription(title + " 창. 끌어서 옮기기");
+        button.setContentDescription(title + " 열기");
+        fold.setVisibility(timeTools == null ? View.GONE : View.VISIBLE);
+        showFoldButton();
     }
 
     /** Height the time tools add to the window. */
@@ -330,7 +411,7 @@ final class ClipboardPanel {
     private void showTitles() {
         boolean lists = TitleClipboard.isListsOn();
         if (!lists) tab = 0;
-        tabScroller.setVisibility(lists ? View.VISIBLE : View.GONE);
+        tabScroller.setVisibility(lists && !folded ? View.VISIBLE : View.GONE);
         for (int i = 0; i < chips.length; i++) {
             GradientDrawable shape = new GradientDrawable();
             shape.setColor(i == tab ? 0xFF816BFF : 0xFF454545);
@@ -454,14 +535,11 @@ final class ClipboardPanel {
     /** The keyboard slides and the input grows without a tick: follow them on the frame they are drawn. */
     void onPreDraw() {
         try {
-            if (view.getVisibility() == View.VISIBLE && !dragging && geometry() != geometry) place();
-            if (closedFor.get() != null) {
-                if (imeBottom() < host.dp(100)) {
-                    keyboardWasHidden = true;
-                } else if (keyboardWasHidden) {
-                    closedFor = new WeakReference<>(null);
-                    schedule(0);
-                }
+            if (view.getVisibility() == View.VISIBLE) {
+                if (!dragging && geometry() != geometry) place();
+            } else if (button.getVisibility() == View.VISIBLE && geometry() != geometry) {
+                geometry = geometry();
+                button.place();
             }
         } catch (Throwable ex) {
             Utils.logException("Title clipboard: window pre-draw failure", ex);
@@ -475,9 +553,16 @@ final class ClipboardPanel {
         return Arrays.hashCode(new int[]{at[1], host.content.getWidth(), host.content.getHeight(), imeBottom()});
     }
 
+    private String orientation() {
+        return ORIENTATIONS[host.root.getWidth() > host.root.getHeight() ? 1 : 0];
+    }
+
     private String key(int part) {
-        String orientation = ORIENTATIONS[host.root.getWidth() > host.root.getHeight() ? 1 : 0];
-        return PREF_WINDOW + orientation + PLACE[part];
+        return PREF_WINDOW + orientation() + PLACE[part];
+    }
+
+    private int foldedHeight() {
+        return bar.getLayoutParams().height + toolsHeight();
     }
 
     /** At the saved place and size, or by default above the input (or the keyboard, below a post's text). */
@@ -502,15 +587,17 @@ final class ClipboardPanel {
             x = saved[0] * width;
             y = Math.max(rows[0], saved[1] * height);
             // Where the keyboard leaves less room: lower first, and only then further up.
-            h = Math.min(h, Math.max(least, Math.round(rows[1] - y)));
-            h = Math.min(h, rows[1] - rows[0]);
+            h = folded ? foldedHeight() : Math.min(h, Math.max(least, Math.round(rows[1] - y)));
         } else {
             int margin = host.dp(8);
             int limit = defaultBottom(rows, rows[0] + least + margin) - margin;
             h = Math.min(h, limit - rows[0]);
             x = width - w - margin;
             y = limit - h;
+            // The bar stays where it is, under the finger that folded the window.
+            if (folded) h = foldedHeight();
         }
+        h = Math.min(h, rows[1] - rows[0]);
         apply(Math.max(0, Math.min(width - w, x)), Math.max(rows[0], Math.min(rows[1] - h, y)), w, h);
     }
 
@@ -657,6 +744,61 @@ final class ClipboardPanel {
             if (!dragging) return;
             dragging = false;
             save(resize);
+        }
+    }
+
+    /** By default where the window has its right edge: just above an input at the bottom, else above the keyboard. */
+    private final class ButtonOwner implements FloatingButton.Owner {
+        @Override
+        public int[] room(int size) {
+            int width = host.content.getWidth();
+            if (width == 0 || host.content.getHeight() == 0) return null;
+            int[] rows = rows();
+            return new int[]{0, rows[0], Math.max(0, width - size), Math.max(rows[0], rows[1] - size)};
+        }
+
+        @Override
+        public float[] defaultPlace(int[] room, int size) {
+            int margin = host.dp(8);
+            int limit = defaultBottom(rows(), room[1] + size + margin);
+            return new float[]{room[2] - margin, limit - margin - size};
+        }
+
+        @Override
+        public String placeKey() {
+            return PREF_BUTTON + orientation();
+        }
+
+        @Override
+        public void onTap() {
+            put(PREF_CLOSED, false);
+            update();
+        }
+    }
+
+    /** A clipboard with lines of text. */
+    private static final class ToolsIcon extends RoundIcon {
+        private final RectF rect = new RectF();
+
+        ToolsIcon(float density) {
+            super(density);
+        }
+
+        @Override
+        protected void drawGlyph(Canvas canvas, float cx, float cy) {
+            float d = density;
+            color(0xFFFFFFFF);
+            rect.set(cx - 8 * d, cy - 8 * d, cx + 8 * d, cy + 11 * d);
+            canvas.drawRoundRect(rect, 2.5f * d, 2.5f * d, paint);
+            rect.set(cx - 4 * d, cy - 11 * d, cx + 4 * d, cy - 5 * d);
+            canvas.drawRoundRect(rect, 2 * d, 2 * d, paint);
+            color(0xFF333333);
+            rect.set(cx - 3 * d, cy - 9 * d, cx + 3 * d, cy - 6.5f * d);
+            canvas.drawRoundRect(rect, d, d, paint);
+            for (int i = 0; i < 3; i++) {
+                float y = cy + (-2 + 4 * i) * d;
+                canvas.drawRect(cx - 5 * d, y, cx + (i == 2 ? 1 : 5) * d, y + 1.5f * d, paint);
+            }
         }
     }
 

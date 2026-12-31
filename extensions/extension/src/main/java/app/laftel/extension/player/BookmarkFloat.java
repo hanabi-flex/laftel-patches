@@ -5,11 +5,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Canvas;
-import android.graphics.ColorFilter;
 import android.graphics.Paint;
 import android.graphics.Path;
-import android.graphics.PixelFormat;
-import android.graphics.drawable.Drawable;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -36,6 +33,7 @@ import java.util.WeakHashMap;
 
 import app.laftel.extension.moment.MomentTrim;
 import app.laftel.extension.settings.PatchSettings;
+import app.laftel.extension.shared.RoundIcon;
 import app.laftel.extension.shared.Utils;
 
 /**
@@ -624,48 +622,16 @@ public final class BookmarkFloat {
         }
     }
 
-    /** A dark round button with a white bookmark ribbon and a plus. */
-    private static final class BookmarkIcon extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+    /** A white bookmark ribbon with a plus. */
+    private static final class BookmarkIcon extends RoundIcon {
         private final Path path = new Path();
-        private final float density;
-        private int alpha = 255;
 
         BookmarkIcon(float density) {
-            this.density = density;
+            super(density);
         }
 
         @Override
-        protected boolean onStateChange(int[] state) {
-            invalidateSelf();
-            return true;
-        }
-
-        @Override
-        public boolean isStateful() {
-            return true;
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            android.graphics.Rect b = getBounds();
-            float cx = b.exactCenterX();
-            float cy = b.exactCenterY();
-            float radius = Math.min(b.width(), b.height()) / 2f;
-            boolean pressed = false;
-            for (int s : getState()) if (s == android.R.attr.state_pressed) pressed = true;
-            paint.setStyle(Paint.Style.FILL);
-            paint.setColor(pressed ? 0xCC816BFF : 0x99000000);
-            paint.setAlpha(Math.round(paint.getAlpha() * alpha / 255f));
-            canvas.drawCircle(cx, cy, radius, paint);
-            // A light ring: the dark circle alone is invisible on a black picture (bm-1 D2).
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(1.5f * density);
-            paint.setColor(0x80FFFFFF);
-            paint.setAlpha(Math.round(paint.getAlpha() * alpha / 255f));
-            canvas.drawCircle(cx, cy, radius - 0.75f * density, paint);
-            paint.setStyle(Paint.Style.FILL);
-
+        protected void drawGlyph(Canvas canvas, float cx, float cy) {
             // Ribbon: 14 x 18dp, notch at the bottom.
             float w = 7 * density;
             float h = 9 * density;
@@ -676,13 +642,11 @@ public final class BookmarkFloat {
             path.lineTo(cx, cy + h - 5 * density);
             path.lineTo(cx - w, cy + h);
             path.close();
-            paint.setColor(0xFFFFFFFF);
-            paint.setAlpha(alpha);
+            color(0xFFFFFFFF);
             canvas.drawPath(path, paint);
 
             // Plus, cut out in the ribbon's color of the background.
-            paint.setColor(0xFF333333);
-            paint.setAlpha(alpha);
+            color(0xFF333333);
             paint.setStrokeWidth(2 * density);
             paint.setStyle(Paint.Style.STROKE);
             paint.setStrokeCap(Paint.Cap.ROUND);
@@ -690,22 +654,6 @@ public final class BookmarkFloat {
             float arm = 3.5f * density;
             canvas.drawLine(cx - arm, py, cx + arm, py, paint);
             canvas.drawLine(cx, py - arm, cx, py + arm, paint);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            this.alpha = alpha;
-            invalidateSelf();
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter filter) {
-            paint.setColorFilter(filter);
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
         }
     }
 }

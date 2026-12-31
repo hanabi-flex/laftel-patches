@@ -166,6 +166,12 @@ public final class CommentTimestamps {
         return host != null && host.dockShown ? host.dock : null;
     }
 
+    /** Brings {@link #docked} up to date now, not at the next tick. */
+    public static void refresh(View root) {
+        Host host = Host.find(root);
+        if (host != null) host.update();
+    }
+
     private static boolean isTimeChar(char c) {
         return c == ':' || (c >= '0' && c <= '9');
     }

@@ -68,8 +68,11 @@ public final class TitleClipboard {
         return get(PREF_ON);
     }
 
+    /** Switched on again it starts with the window, also when that had been closed. */
     public static boolean setOn(boolean on) {
-        return set(PREF_ON, on);
+        if (!set(PREF_ON, on)) return false;
+        if (on) ClipboardPanel.reopen();
+        return true;
     }
 
     /** Whether the window also shows the 시청 기록, 보고싶다 and 다 본 작품 lists. */
