@@ -1,3 +1,9 @@
+## [1.7.0-dev.6](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.5...v1.7.0-dev.6) (2026-12-31)
+
+### ✨ New Features
+
+* **Laftel - Title clipboard:** 댓글 시간 도구와 창을 하나로 합치고 JSON 가져오기·내보내기 추가 ([1a7afd3](https://github.com/hanabi-flex/laftel-patches/commit/1a7afd3a0bfda0ab811fbcf84b7f2483efd64fed))
+
 ## [1.7.0-dev.5](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.4...v1.7.0-dev.5) (2026-12-31)
 
 ### ✨ New Features
