@@ -76,6 +76,9 @@ final class ClipboardPanel {
 
     private static final long TICK_MS = 300;
     private static final long IDLE_TICK_MS = 1500;
+    /** How often to look again for the time tools before the window opens without them. */
+    private static final int TOOLS_TRIES = 6;
+    private static final long TOOLS_RETRY_MS = 100;
 
     /** Accessibility labels the app gives the inputs of 신작톡: a post, a comment, a reply. */
     private static final List<String> INPUT_LABELS = Arrays.asList("게시글 본문", "댓글 입력", "답글 입력");
@@ -109,6 +112,8 @@ final class ClipboardPanel {
     private final TextView empty;
     private final TextView status;
     private final View body;
+    /** Looks for the time tools since the input got focus. */
+    private int toolsTries;
     private final View bottom;
     /** Stays when the window was closed. */
     private final FloatingButton button;
@@ -308,6 +313,13 @@ final class ClipboardPanel {
                 // They may only not have noticed the input yet: a folded window would open unfolded first.
                 CommentTimestamps.refresh(host.root);
                 timeTools = CommentTimestamps.docked(host.root);
+                if (timeTools == null && view.getVisibility() != View.VISIBLE
+                        && button.getVisibility() != View.VISIBLE && toolsTries < TOOLS_TRIES
+                        && CommentTimestamps.mayDock(host.root, focused)) {
+                    toolsTries++;
+                    schedule(TOOLS_RETRY_MS);
+                    return;
+                }
             }
             if (timeTools != tools.getChildAt(0)) showTools(timeTools);
             if (is(PREF_CLOSED)) {
@@ -343,6 +355,7 @@ final class ClipboardPanel {
 
     private void hide() {
         dragging = false;
+        toolsTries = 0;
         input = new WeakReference<>(null);
         if (view.getVisibility() == View.GONE && button.getVisibility() == View.GONE) return;
         view.setVisibility(View.GONE);

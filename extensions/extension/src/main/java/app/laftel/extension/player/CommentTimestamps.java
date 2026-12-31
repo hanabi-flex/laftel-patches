@@ -172,6 +172,18 @@ public final class CommentTimestamps {
         if (host != null) host.update();
     }
 
+    /**
+     * Whether the tools may still come for this comment input: a player is in the window, but it is not
+     * recognized yet, e.g. while the page moves for the keyboard.
+     */
+    public static boolean mayDock(View root, View input) {
+        if (!isOn() || !isCommentInput(input) || Host.find(root) == null) return false;
+        for (View player : PlayerOverlay.attachedPlayers()) {
+            if (player.getRootView() == root && player.isShown()) return true;
+        }
+        return false;
+    }
+
     private static boolean isTimeChar(char c) {
         return c == ':' || (c >= '0' && c <= '9');
     }
