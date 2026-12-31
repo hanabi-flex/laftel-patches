@@ -1,3 +1,9 @@
+## [1.7.0-dev.8](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.7...v1.7.0-dev.8) (2026-12-31)
+
+### 🐛 Bug Fixes
+
+* **Laftel - Title clipboard:** 접어 둔 댓글 도구 창이 열릴 때 잠깐 펼쳐져 보이던 문제 수정 ([38d63e3](https://github.com/hanabi-flex/laftel-patches/commit/38d63e3d2cb88de2b2b529e7309e2a5526d5803b))
+
 ## [1.7.0-dev.7](https://github.com/hanabi-flex/laftel-patches/compare/v1.7.0-dev.6...v1.7.0-dev.7) (2026-12-31)
 
 ### ✨ New Features
