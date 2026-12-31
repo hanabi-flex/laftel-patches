@@ -45,6 +45,7 @@
 │   ├─ morphe-patcher-reference.md  패처 API 레퍼런스 (2.9.0 기준)
 │   ├─ react-native-hermes.md    RN/Hermes 레이어 분석·패치 전략
 │   ├─ analysis/                 대상 앱 프로파일 + findings/ 발견 기록
+│   ├─ test-data/                기기 테스트용 입력 파일 (북마크 내보내기 JSON 등)
 │   └─ reference/template-README.md  원본 템플릿 README
 ├─ patches/src/main/kotlin/app/laftel/patches/
 │   ├─ shared/Constants.kt       COMPATIBILITY_LAFTEL, COMPATIBILITY_LAFTEL_WITH_MOMENTS
