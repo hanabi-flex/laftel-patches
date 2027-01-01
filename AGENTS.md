@@ -237,7 +237,7 @@
   - 릴리스 노트의 섹션 제목(`.releaserc`의 `presetConfig.types`)은 영어로 둡니다: `✨ New Features`, `🔧 Improvements`, `🐛 Bug Fixes`, `🚀 Updated App Support`. Morphe 앱이 한국어 제목의 체인지로그를 제대로 인식하지 못합니다 (사용자 지정, 2026-12-17).
 - **생성 파일은 손으로 수정하지 않습니다.** 대상: `patches-list.json`, `patches-bundle.json`, `PATCHES.md`, `CHANGELOG.md`.
 - 다음 파일은 사용자가 요청할 때만 수정합니다: `.github/workflows/release.yml`, `.releaserc`, `.github/scripts/*`. 새 릴리스 스크립트를 만들지 않습니다.
-- 버전 카탈로그의 `morphe-patcher`를 Morphe Desktop 번들 버전(2.7.0 → patcher 2.9.0)보다 높이지 않습니다. 높이면 Desktop이 번들을 거부합니다.
+- 버전 카탈로그의 `morphe-patcher`를 Morphe Desktop 번들 버전(2.7.0 → patcher 2.9.0)보다 높이지 않습니다. 높이면 번들의 `Patcher-Version`이 올라가, 더 낮은 패처가 들어 있는 Morphe 앱에서 새 패처가 필요한 번들로 분류될 수 있습니다. Desktop 2.7.0 CLI는 2.9.2로 빌드한 번들도 경고 없이 패치했으므로(2027-01-01, 3.126.0과 3.124.0), 오류가 나지 않는다고 맞는 버전으로 보지 않습니다.
 - `gradle.properties`는 추적 대상입니다. 자격 증명(`gpr.user`/`gpr.key`)은 `%USERPROFILE%\.gradle\gradle.properties`에만 둡니다.
 - 프로젝트·번들 이름에 "Morphe"를 주 명칭으로 쓰지 않습니다(NOTICE 7c). "compatible with Morphe" 같은 설명형 표현만 허용됩니다.
 

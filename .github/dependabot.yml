@@ -21,6 +21,12 @@ updates:
       # Remove this once a plugin release accepts semantic-release 26.
       - dependency-name: "semantic-release"
         versions: [">=26"]
+      # These need Node 26.13 and @semantic-release/core (semantic-release 26), but the release
+      # action runs on Node 24. Remove both together with the semantic-release rule above.
+      - dependency-name: "@semantic-release/exec"
+        versions: [">=8"]
+      - dependency-name: "@semantic-release/git"
+        versions: [">=12"]
 
   - package-ecosystem: gradle
     labels: []
@@ -28,3 +34,8 @@ updates:
     target-branch: dev
     schedule:
       interval: monthly
+    ignore:
+      # Updated by hand together with Morphe Desktop: must not be newer than the patcher it bundles.
+      - dependency-name: "io.github.morpheapp:morphe-patcher"
+      # Compile only: the app runs its own OkHttp (5.3.2), so a newer API could be missing there.
+      - dependency-name: "com.squareup.okhttp3:okhttp"
