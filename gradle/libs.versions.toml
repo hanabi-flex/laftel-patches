@@ -1,5 +1,5 @@
 [versions]
-morphe-patcher = "2.9.0"
+morphe-patcher = "2.9.2"
 # Pairs with morphe-patcher 2.9.0 (hermesPatch). Do not use 2.5.0-dev.*.
 morphe-library = "2.4.1"
 #noinspection GradleDependency
