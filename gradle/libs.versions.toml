@@ -7,7 +7,7 @@ smali = "a68ae1212f"
 gson = "2.15.0"
 animalsniffer = "2.0.1"
 gummy-bears = "0.16.0"
-okhttp = "4.12.0"
+okhttp = "5.5.1"
 
 [libraries]
 gson = { module = "com.google.code.gson:gson", version.ref = "gson" }
